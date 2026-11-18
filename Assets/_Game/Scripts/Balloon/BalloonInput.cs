@@ -1,0 +1,26 @@
+using UnityEngine;
+
+namespace MakeMeFloat
+{
+    /// <summary>
+    /// One frame of player intent. Kept as a plain struct so the same data can come from
+    /// local devices now and from a network client later (host simulates, client sends this).
+    /// </summary>
+    public struct BalloonInput
+    {
+        /// <summary>Stick / WASD, x = right, y = forward (camera relative).</summary>
+        public Vector2 Move;
+
+        /// <summary>Edge-triggered: true on the frame the button went down.</summary>
+        public bool JumpPressed;
+
+        /// <summary>Held: jump button is down. Releasing early while rising cuts the jump short.</summary>
+        public bool JumpHeld;
+
+        /// <summary>Edge-triggered: pump air into the PARTNER (they float, you shrink).</summary>
+        public bool InflatePartnerPressed;
+
+        /// <summary>Held: dig in and resist being dragged (lets you hold a dangling partner).</summary>
+        public bool BraceHeld;
+    }
+}
