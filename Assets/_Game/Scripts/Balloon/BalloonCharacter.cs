@@ -83,13 +83,23 @@ namespace MakeMeFloat
         [Header("Towing (dragging your partner with the rope)")]
         [Tooltip("Your speed while hauling an idle partner behind you.")]
         [Range(0.3f, 1f)] public float towSpeedMultiplier = 0.75f;
-        [Tooltip("Horizontal rope pull (N) above which the rope counts as towing.")]
-        public float towForceThreshold = 5f;
+        [Tooltip("Horizontal rope pull (N) above which the rope counts as towing. Must stay well above the pull of the " +
+                 "rope just hanging off the head (4.6 N), or walking forward counts as hauling and slows you down.")]
+        public float towForceThreshold = 10f;
+        [Tooltip("Idle grip (m/s²): the most braking an idle, non-bracing balloon's feet can give. Pulls/shoves stronger " +
+                 "than this (times its mass) slide it along; weaker ones only turn it. Bracing grips much harder.")]
+        public float idleGripAccel = 9f;
+        [Tooltip("Extra yaw damping (1/s) while not steering.")]
+        public float idleTurnDamping = 3f;
+        [Tooltip("Not steering: how strongly the last facing is kept (yaw accel per radian; steering uses turnStrength). " +
+                 "Soft on purpose: the rope can turn you a bit while it drags you.")]
+        public float idleFacingStrength = 30f;
         [Tooltip("Horizontal damping (1/s) while hanging from a taut rope in the air (not floating). " +
                  "Stops a dangling partner swinging like a long pendulum; normal jumps are unaffected.")]
         public float hangingSwingDamping = 2.5f;
-        [Tooltip("Rope pull (N) above which an airborne character counts as hanging.")]
-        public float hangingForceThreshold = 15f;
+        [Tooltip("Rope pull (N) above which an airborne character counts as hanging. Above the weight of the whole rope " +
+                 "lifted in a jump (~14 N), far below a dangling partner (60-90 N).")]
+        public float hangingForceThreshold = 30f;
 
         [Header("Facing (body tilt is frozen on the rigidbody; only the head tilts)")]
         [Tooltip("Steering stiffness (yaw acceleration per radian of error). Also what holds the body's facing against pulls.")]
@@ -208,7 +218,19 @@ namespace MakeMeFloat
             _input.JumpHeld = input.JumpHeld;
             if (input.JumpPressed) _jumpBufferTimer = jumpBufferTime;
             if (input.InflatePartnerPressed) _inflateQueued = true;
+            if (input.GrabPressed) _grabQueued = true;
         }
+
+        bool _grabQueued;
+        /// <summary>Grab button pressed since the last call (read by <see cref="BalloonGrab"/> in the physics step).</summary>
+        public bool TakeGrabPress() { bool g = _grabQueued; _grabQueued = false; return g; }
+        /// <summary>Set by BalloonGrab while hanging on a static grab point: jump works in mid-air (it lets go and jumps).</summary>
+        public bool AllowAirJump { get; set; }
+        /// <summary>Counts jumps actually performed (BalloonGrab lets go when it changes).</summary>
+        public int JumpCount { get; private set; }
+        /// <summary>Set by BalloonGrab while holding: the body turns to face this world point instead of the move direction.</summary>
+        public Vector3? FaceTarget { get; set; }
+        bool _facingTarget;
 
         void Awake()
         {
@@ -571,8 +593,41 @@ namespace MakeMeFloat
         {
             Vector3 angVel = body.angularVelocity;
 
-            // Facing: turn toward move direction.
-            if (moveDir.sqrMagnitude > 0.01f) _desiredFacing = moveDir.normalized;
+            // Holding something: face it, whichever way we walk (drag a box backwards, circle a pole looking at it).
+            if (FaceTarget.HasValue)
+            {
+                Vector3 to = FaceTarget.Value - body.position; to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    Vector3 want = to.normalized;
+                    // How fast the target direction itself is turning (running round a pole: ~6 rad/s). Damping
+                    // against THAT, not against zero, or the body lags far behind and stops facing the pole.
+                    float rate = _facingTarget ? Vector3.SignedAngle(_desiredFacing, want, Vector3.up) * Mathf.Deg2Rad / dt : 0f;
+                    rate = Mathf.Clamp(rate, -15f, 15f);
+                    _facingTarget = true;
+                    _desiredFacing = want;
+                    Vector3 f0 = Flat(body.transform.forward, _desiredFacing);
+                    float e = Vector3.SignedAngle(f0, _desiredFacing, Vector3.up) * Mathf.Deg2Rad;
+                    body.AddTorque(Vector3.up * (e * turnStrength - (angVel.y - rate) * turnDamping), ForceMode.Acceleration);
+                    return;
+                }
+            }
+            _facingTarget = false;
+
+            // Not steering: a SOFT facing spring that keeps the direction we last walked. Soft on purpose: when the
+            // rope drags us, its pull can turn us a bit (no stiff hold that blocks dragging at some angles).
+            if (moveDir.sqrMagnitude <= 0.01f)
+            {
+                float k = idleFacingStrength;
+                Vector3 cur = Flat(body.transform.forward, _desiredFacing);
+                float err = Vector3.SignedAngle(cur, _desiredFacing, Vector3.up) * Mathf.Deg2Rad;
+                float c = 2f * 0.8f * Mathf.Sqrt(k) + idleTurnDamping;
+                body.AddTorque(Vector3.up * (err * k - angVel.y * c), ForceMode.Acceleration);
+                return;
+            }
+
+            // Steering: turn toward the move direction.
+            _desiredFacing = moveDir.normalized;
             Vector3 fwd = Flat(body.transform.forward, _desiredFacing);
             float yawErr = Vector3.SignedAngle(fwd, _desiredFacing, Vector3.up) * Mathf.Deg2Rad;
             float yawTorque = yawErr * turnStrength - angVel.y * turnDamping;
@@ -635,13 +690,11 @@ namespace MakeMeFloat
 
             Vector3 change = target - horiz;
 
-            // Being towed: an idle, non-bracing balloon doesn't dig in against the rope, it slides
-            // along with it (the pull acts on the head first, so the head leans into it).
-            if (IsGrounded && ropeTaut && !hasInput && !_braceActive)
-            {
-                float along = Vector3.Dot(change, pullDir);
-                if (along < 0f) { change -= pullDir * along; IsBeingTowed = true; }
-            }
+            // Idle and not bracing: the feet only GRIP (like friction), they don't drive. A rope pull weaker than
+            // the grip just turns the balloon (it pulls the back of the head); a stronger one slides it along.
+            // Nothing special-cases towing: turn first, then drag, comes out of the forces.
+            bool idleGrip = IsGrounded && !hasInput && !_braceActive;
+            if (idleGrip && ropeTaut && Vector3.Dot(horiz, pullDir) > 0.3f) IsBeingTowed = true;
 
             // Being pushed: same idea. An idle, non-bracing balloon gives way instead of braking
             // against the shove. Bracing or walking back turns it into a shoving match.
@@ -652,7 +705,7 @@ namespace MakeMeFloat
             }
 
             if (IsGrounded) change = Vector3.ProjectOnPlane(change, GroundNormal);
-            Vector3 a = Vector3.ClampMagnitude(change / dt, accel);
+            Vector3 a = Vector3.ClampMagnitude(change / dt, idleGrip ? idleGripAccel : accel);
 
             // Push the body only: the head follows through the neck, which gives the wobble.
             // Scale by total mass so the character as a whole reaches the target speed.
@@ -692,7 +745,8 @@ namespace MakeMeFloat
             bool wanted = _jumpBufferTimer > 0f;
             if (wanted) _jumpBufferTimer -= dt;
 
-            if (!wanted || floating || _coyoteTimer <= 0f) return;
+            if (!wanted || floating || (_coyoteTimer <= 0f && !AllowAirJump)) return;
+            JumpCount++;
 
             _jumpBufferTimer = 0f;
             _coyoteTimer = 0f;

@@ -304,7 +304,83 @@ namespace MakeMeFloat.EditorTools
                 Title(s, "TILES  4m tiles | gap = jump | 1-2m = jump | 3m = float");
             }
 
+            // 14. Grab: bars and poles to hang / swing on, boxes to drag, a crate that needs both.
+            BuildGrabStation(S("14 Grab"));
+
             return spawns;
+        }
+
+        static void BuildGrabStation(Transform s)
+        {
+            Pad(s);
+            // Row of handles to jump up to and hop along.
+            foreach (float x in new[] { -6.5f, -4.5f, -2.5f })
+                Put(P.GrabHandle, s, new Vector3(x, 2.5f, 1f), Quaternion.identity, Vector3.one);
+            Label(s, new Vector3(-4.5f, 0f, -0.3f), "handles: jump, grab", 0.7f);
+            // A handle you can reach standing.
+            Put(P.GrabHandle, s, new Vector3(-6f, 1.1f, -3f), Quaternion.identity, Vector3.one);
+            Label(s, new Vector3(-6f, 0f, -4f), "low handle", 0.7f);
+            // Standing pole: hold on and go round it.
+            Put(P.GrabPole, s, new Vector3(0f, 0f, 0f), Quaternion.identity, new Vector3(0.3f, 1.75f, 0.3f));
+            Label(s, new Vector3(0f, 0f, -1.4f), "pole: go round", 0.7f);
+            // Lying bar on two posts.
+            Put(P.GrabPole, s, new Vector3(3.6f, 2.3f, 1f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.2f, 1.1f, 0.2f));
+            Block(P.BlockWall, s, new Vector3(1.3f, 1.15f, 1f), new Vector3(0.3f, 2.3f, 0.3f));
+            Block(P.BlockWall, s, new Vector3(3.7f, 1.15f, 1f), new Vector3(0.3f, 2.3f, 0.3f));
+            Label(s, new Vector3(2.5f, 0f, -0.3f), "bar: hang", 0.7f);
+            // Loose things.
+            Put(P.GrabBox, s, new Vector3(5.5f, 0.7f, -3f), Quaternion.identity, Vector3.one);
+            Label(s, new Vector3(5.5f, 0f, -4.8f), "crate: grab, drag", 0.7f);
+            Put(P.GrabCrate, s, new Vector3(4.6f, 0.7f, 4.6f), Quaternion.identity, Vector3.one);
+            Label(s, new Vector3(4.6f, 0f, 3f), "heavy: both grab", 0.7f);
+            Title(s, "GRAB  B / O / RT = grab, again = let go | jump lets go of bars and poles");
+        }
+
+        /// <summary>Rebuilds the grab props and re-places the grab station in the open scene.</summary>
+        [MenuItem("Make Me Float/Rebuild Grab Props + Station", priority = 21)]
+        public static void RebuildGrabStation()
+        {
+            var level = GameObject.Find("Level");
+            var harness = Object.FindAnyObjectByType<BalloonTestHarness>();
+            var old = level ? level.transform.Find("14 Grab") : null;
+            if (old)
+            {
+                if (harness && harness.stations != null)
+                {
+                    var keep = new List<Transform>();
+                    foreach (var t in harness.stations) if (t && !t.IsChildOf(old)) keep.Add(t);
+                    harness.stations = keep.ToArray();
+                }
+                Object.DestroyImmediate(old.gameObject);
+            }
+            P.RebuildGrabPrefabs();
+            AddGrabStationToOpenScene();
+        }
+
+        /// <summary>Adds the grab station to the scene that is open now (keeps everything else as it is).</summary>
+        [MenuItem("Make Me Float/Add Grab Station To Open Scene", priority = 20)]
+        public static void AddGrabStationToOpenScene()
+        {
+            P.Ensure();
+            var level = GameObject.Find("Level");
+            if (!level) { Debug.LogWarning("[Make Me Float] No 'Level' object in the open scene."); return; }
+            if (level.transform.Find("14 Grab")) { Debug.Log("[Make Me Float] Grab station is already there."); return; }
+            var harness = Object.FindAnyObjectByType<BalloonTestHarness>();
+            var spawns = new List<Transform>(harness && harness.stations != null ? harness.stations : new Transform[0]);
+            var s = NewStation(level.transform, "14 Grab", 13, spawns);
+            BuildGrabStation(s);
+            if (harness) { harness.stations = spawns.ToArray(); EditorUtility.SetDirty(harness); }
+            EditorSceneManager.MarkSceneDirty(level.scene);
+            EditorSceneManager.SaveScene(level.scene);
+        }
+
+        static GameObject Put(string prefabPath, Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(P.Load(prefabPath), parent);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = scale;
+            return go;
         }
 
         static Transform NewStation(Transform level, string name, int index, List<Transform> spawns)

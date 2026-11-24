@@ -24,18 +24,23 @@ namespace MakeMeFloat
         [Tooltip("Rest length of the whole chain.")]
         public float maxLength = 3.84f;
         [Tooltip("Where the rope is tied, in head local space (head radius is 0.5 at scale 1).")]
-        public Vector3 headBackAnchor = new Vector3(0f, 0.05f, -0.5f);
+        public Vector3 headBackAnchor = new Vector3(0f, 0.045f, -0.504f); // back of the 0.504 m head (set by BalloonPrefabBuilder)
 
         [Header("Balloon tube")]
-        [Tooltip("Fraction of world gravity the rope feels. 1 = full gravity (hangs and drapes naturally).")]
-        [Range(0f, 1f)] public float ropeGravityScale = 1f;
+        [Tooltip("Multiple of world gravity the rope falls with. The characters use 3.2 (4.8 falling); the rope is twice " +
+                 "that so it reads as the heavy thing they drag. At 1 it was still 2.7 m up in the air when a jumping " +
+                 "character had already landed. How hard the rope pulls on the heads is segment mass x this " +
+                 "(BalloonPrefabBuilder.RopeSegmentMass): raising that load also needs the neck preload and " +
+                 "BalloonCharacter.towForceThreshold / hangingForceThreshold raised to match.")]
+        [Range(0.5f, 10f)] public float ropeGravityScale = 6.4f;
         [Tooltip("Air damping on each segment. Higher = swings settle faster.")]
         public float ropeLinearDamping = 1.5f;
         [Tooltip("Spin damping on each segment. Higher = less whipping/coiling.")]
         public float ropeAngularDamping = 3f;
-        [Tooltip("Multiplies each segment's rotational inertia. Thin light segments have ~1/400 of a head's inertia, " +
-                 "which makes the solver blow through the bend limits; x100 makes them hold (mass/strength unchanged).")]
-        public float ropeInertiaScale = 100f;
+        [Tooltip("Multiplies each segment's rotational inertia. Thin light segments have a tiny fraction of a head's inertia, " +
+                 "which makes the solver blow through the bend limits; this makes them hold (mass/strength unchanged). " +
+                 "Scales against segment mass: 320 at 9.4 g gives the same inertia as the earlier 100 at 30 g.")]
+        public float ropeInertiaScale = 320f;
 
         [Header("Stretch (elastic links)")]
         [Tooltip("Link tension (N) that would stretch a link by 100%. Lower = stretchier. " +
@@ -43,8 +48,10 @@ namespace MakeMeFloat
         public float stretchStiffness = 385f;
         [Tooltip("Longest a link may get (1.5 = +50%).")]
         [Range(1f, 2f)] public float maxStretch = 1.5f;
-        [Tooltip("Time constant (s) for stretching/recovering. Acts as damping: no yo-yo bounce.")]
-        public float stretchResponse = 0.12f;
+        [Tooltip("Time constant (s) for stretching/recovering. Acts as damping: no yo-yo bounce. " +
+                 "Keep >= 0.4: at 0.12 a rope jammed against its bend limits (players standing face to face) " +
+                 "re-lengthened faster than it could settle and thrashed forever, shaking both heads.")]
+        public float stretchResponse = 0.4f;
 
         [Header("Self collision")]
         [Tooltip("Segments closer than this many links never collide with each other (avoids jamming).")]
@@ -94,8 +101,10 @@ namespace MakeMeFloat
             float k = 1f - Mathf.Exp(-dt / Mathf.Max(0.001f, stretchResponse));
             for (int i = 0; i < n; i++)
             {
-                float fStart = _startJoints[i] ? _startJoints[i].currentForce.magnitude : 0f;
-                float fEnd = i < n - 1 ? (_startJoints[i + 1] ? _startJoints[i + 1].currentForce.magnitude : 0f) : _endB.currentForce.magnitude;
+                // Only the PULL along the link counts. The joint's whole force also holds bend limits, shear and
+                // compression: counting those made a folded, slack rope lengthen itself, bend harder and thrash forever.
+                float fStart = Tension(_startJoints[i], segments[i], -1f);
+                float fEnd = i < n - 1 ? Tension(_startJoints[i + 1], segments[i + 1], -1f) : Tension(_endB, segments[n - 1], 1f);
                 float tension = 0.5f * (fStart + fEnd);
                 float target = Mathf.Clamp(1f + tension / Mathf.Max(1f, stretchStiffness), 1f, maxStretch);
                 _linkScale[i] = Mathf.Lerp(_linkScale[i], target, k);
@@ -113,6 +122,16 @@ namespace MakeMeFloat
                 if (_caps[i]) _caps[i].height = _linkScale[i] * _linkRest + _caps[i].radius;
             }
             _endB.anchor = new Vector3(0f, 0f, _linkScale[n - 1] * _linkRest * 0.5f);
+        }
+
+        /// <summary>
+        /// Tensile force (N, never negative) a joint carries along its segment. currentForce is what the joint
+        /// applies to the segment: a taut rope pulls a segment's start toward -Z and its end toward +Z.
+        /// </summary>
+        static float Tension(ConfigurableJoint j, Rigidbody seg, float towardSign)
+        {
+            if (!j) return 0f;
+            return Mathf.Max(0f, Vector3.Dot(j.currentForce, seg.rotation * Vector3.forward) * towardSign);
         }
 
         void Awake()
@@ -227,10 +246,28 @@ namespace MakeMeFloat
         void FixedUpdate()
         {
             if (segments == null) return;
-            Vector3 lift = -Physics.gravity * (1f - ropeGravityScale);
-            foreach (var s in segments) s.AddForce(lift, ForceMode.Acceleration);
+            // Platformer gravity, added the same way the characters add theirs.
+            Vector3 extraGravity = Physics.gravity * (ropeGravityScale - 1f);
+            foreach (var s in segments) s.AddForce(extraGravity, ForceMode.Acceleration);
             UpdateStretch(Time.fixedDeltaTime);
+            KeepEndOnHead(_endA, a, ref _headScaleA);
+            KeepEndOnHead(_endB, b, ref _headScaleB);
             UpdatePoints();
+        }
+
+        float _headScaleA = 1f, _headScaleB = 1f;
+
+        /// <summary>
+        /// The head changes size when it inflates / lends air, and a joint's anchor doesn't follow that by itself:
+        /// re-place the rope's end on the back of the head at its current size.
+        /// </summary>
+        void KeepEndOnHead(ConfigurableJoint j, BalloonCharacter c, ref float lastScale)
+        {
+            if (!j || !c) return;
+            float s = c.head.transform.localScale.x;
+            if (Mathf.Abs(s - lastScale) < 0.0001f) return;
+            lastScale = s;
+            j.connectedAnchor = headBackAnchor * s; // the joint keeps its anchor in unscaled metres
         }
 
         void LateUpdate() => UpdatePoints(); // interpolated poses, for drawing

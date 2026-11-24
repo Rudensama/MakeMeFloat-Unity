@@ -22,5 +22,8 @@ namespace MakeMeFloat
 
         /// <summary>Held: dig in and resist being dragged (lets you hold a dangling partner).</summary>
         public bool BraceHeld;
+
+        /// <summary>Edge-triggered: grab the nearest grab point in reach, or let go of the one held.</summary>
+        public bool GrabPressed;
     }
 }

@@ -52,7 +52,7 @@ namespace MakeMeFloat
         public float groundedDeflateSpeedup = 2f;
 
         [Header("Head size")]
-        public float inflatedHeadScale = 1.8f;
+        public float inflatedHeadScale = 1.4f; // 1.8 read as "too big" on the Gus / Poe models
         public float giverHeadScale = 0.6f;
         [Tooltip("0..1 rise progress -> 0..1 head swell. Ease-out = puffs up fast, then fills out.")]
         public AnimationCurve inflateCurve = new AnimationCurve(
@@ -92,6 +92,8 @@ namespace MakeMeFloat
         float _stall;
         float _baseBodyDrag, _baseHeadDrag;
         Vector3 _baseHeadScale;
+        Vector3 _neckBaseAnchor;
+        float _neckFactor = 1f;
 
         void Awake()
         {
@@ -103,6 +105,7 @@ namespace MakeMeFloat
             _baseHeadScale = _character.head.transform.localScale;
             _baseBodyDrag = _character.body.linearDamping;
             _baseHeadDrag = _character.head.linearDamping;
+            if (_character.neck) _neckBaseAnchor = _character.neck.connectedAnchor;
         }
 
         /// <summary>Feet height a float started now would aim for.</summary>
@@ -246,6 +249,15 @@ namespace MakeMeFloat
             Vector3 s = _baseHeadScale * factor;
             Transform h = _character.head.transform;
             if ((h.localScale - s).sqrMagnitude > 0.000001f) h.localScale = s;
+
+            // The head sits ON the body: joints don't follow a size change, so without this a swelling head grew
+            // down into the body (18 cm at 1.4x) and a shrunken one hovered above it. Move the neck point on the
+            // body up / down by the change in head radius, so the chin-to-body gap stays what it is at rest.
+            if (_character.neck && Mathf.Abs(factor - _neckFactor) > 0.0001f)
+            {
+                _neckFactor = factor;
+                _character.neck.connectedAnchor = _neckBaseAnchor + Vector3.up * (BaseHeadRadius * (factor - 1f));
+            }
 
             _character.body.linearDamping = _baseBodyDrag + inflatedDrag * Inflate01;
             _character.head.linearDamping = _baseHeadDrag + inflatedDrag * Inflate01;

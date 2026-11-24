@@ -7,10 +7,10 @@ namespace MakeMeFloat
     /// <summary>
     /// Reads one player's devices and feeds <see cref="BalloonCharacter.SetInput"/>.
     /// Split keyboard + gamepads:
-    ///   P1: WASD move, Space jump, V float partner, Left Shift brace
-    ///   P2: Arrows move, Right Ctrl jump, I float partner, Right Shift brace
+    ///   P1: WASD move, Space jump, V float partner, Left Shift brace, B grab / let go
+    ///   P2: Arrows move, Right Ctrl jump, I float partner, Right Shift brace, O grab / let go
     ///   Gamepad: left stick / d-pad move, South (A/Cross) jump, West (X/Square) or RB float partner,
-    ///            LT or LB brace.
+    ///            LT or LB brace, RT or East (B/Circle) grab / let go.
     /// Gamepads: two pads -> one each. One pad -> goes to <see cref="singlePadPlayer"/>.
     /// Keyboard halves always stay active for both players.
     /// </summary>
@@ -23,7 +23,7 @@ namespace MakeMeFloat
 
         BalloonCharacter _character;
         InputActionMap _map;
-        InputAction _move, _jump, _inflate, _brace;
+        InputAction _move, _jump, _inflate, _brace, _grab;
 
         void Awake()
         {
@@ -55,6 +55,7 @@ namespace MakeMeFloat
                 JumpHeld = _jump.IsPressed(),
                 InflatePartnerPressed = _inflate.WasPressedThisFrame(),
                 BraceHeld = _brace.IsPressed(),
+                GrabPressed = _grab.WasPressedThisFrame(),
             });
         }
 
@@ -85,6 +86,11 @@ namespace MakeMeFloat
             _brace.AddBinding(p1 ? "<Keyboard>/leftShift" : "<Keyboard>/rightShift");
             _brace.AddBinding("<Gamepad>/leftTrigger");
             _brace.AddBinding("<Gamepad>/leftShoulder");
+
+            _grab = _map.AddAction("Grab", InputActionType.Button);
+            _grab.AddBinding(p1 ? "<Keyboard>/b" : "<Keyboard>/o");
+            _grab.AddBinding("<Gamepad>/rightTrigger");
+            _grab.AddBinding("<Gamepad>/buttonEast");
         }
 
         void OnDeviceChange(InputDevice device, InputDeviceChange change)

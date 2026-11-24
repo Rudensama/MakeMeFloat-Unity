@@ -24,8 +24,9 @@ namespace MakeMeFloat
             foreach (var c in characters)
             {
                 if (!c) continue;
-                _layout.Add((c.body, c.body.position - _checkpoint, c.body.rotation));
-                _layout.Add((c.head, c.head.position - _checkpoint, c.head.rotation));
+                // Body, head and the ragdoll limbs.
+                foreach (var rb in c.GetComponentsInChildren<Rigidbody>())
+                    _layout.Add((rb, rb.position - _checkpoint, rb.rotation));
             }
             // Rope segments teleport with the pair, back to their original layout.
             foreach (var tube in GetComponentsInChildren<BalloonTube>())
@@ -54,6 +55,7 @@ namespace MakeMeFloat
                 rb.position = p;
                 rb.rotation = rot;
                 rb.transform.SetPositionAndRotation(p, rot);
+                if (rb.isKinematic) continue; // kinematic limb anchors have no velocity to clear (Unity warns)
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }

@@ -34,34 +34,67 @@ namespace MakeMeFloat.EditorTools
         public const string Seesaw = LevelDir + "/Seesaw.prefab";
         public const string Sign = LevelDir + "/Sign.prefab";
         public const string Pole = LevelDir + "/Pole.prefab";
+        public const string GrabHandle = LevelDir + "/GrabHandle.prefab";
+        public const string GrabPole = LevelDir + "/GrabPole.prefab";
+        public const string GrabBox = LevelDir + "/GrabBox.prefab";
+        public const string GrabCrate = LevelDir + "/GrabCrate_Heavy.prefab";
 
         public const string CoopCamera = SystemDir + "/CoopCamera.prefab";
 
         // Character proportions: short capsule body, big head.
+        // Matched to the Gus / Poe art: feet to torso top 0.85 m, art head radius 0.56 m (centre 1.42 m).
+        // HeadScale shrinks the head (physics sphere + art Head bone) while keeping it on the neck.
         const float BodyRadius = 0.32f;
-        const float BodyHeight = 1.1f;
-        const float HeadRadius = 0.5f;
-        const float NeckGap = 0.03f;
+        const float BodyHeight = 0.85f;
+        const float ArtHeadRadius = 0.56f;
+        const float HeadScale = 0.9f;
+        const float HeadRadius = ArtHeadRadius * HeadScale;
+        const float NeckGap = 0.01f;
+
+        public const string ArtDir = Root + "/Art/Characters";
+        public const string GusModel = ArtDir + "/Gus.fbx";
+        public const string PoeModel = ArtDir + "/Poe.fbx";
 
         // Neck twist (head yaw relative to body): soft so pulls turn the head, not the body.
-        const float NeckTwistSpring = 8f;
-        const float NeckTwistDamper = 1f;
+        const float NeckTwistSpring = 14f;
+        const float NeckTwistDamper = 1.6f;
         const float NeckTwistLimit = 70f;
         // Neck stretch (along the neck): the head can tuck into the body or the body can hang below
         // the head, up to this far either way, sprung back to rest.
-        const float NeckStretchLimit = 0.15f;
-        const float NeckStretchSpring = 300f;
-        const float NeckStretchDamper = 12f;
-        const float NeckRestPreload = 0.05f;
+        // Very loose on purpose: the body goes first and drags the head behind it, and the head may clip into
+        // the body (user's call). Measured against the first 0.15 m / 5 Hz 0.8 / stretch 300-14 / tilt 140-10:
+        // head trails 35 cm at a run (was 3), swings 39 cm past on a stop (was 17), settles in 0.9 s.
+        // Jump height unchanged. 0.4 m / 2 Hz 0.6 / 120-7 / tilt 55-5 was tried: the head never settled (3 s+).
+        const float NeckStretchLimit = 0.35f;
+        // Vertical is the softest axis (user asked for more bob): 150 / 10 moved the head 26 cm in a jump, this 35 cm.
+        const float NeckStretchSpring = 100f;
+        // Balloons are springy but super light: they lose motion almost at once. So the neck and limbs stay
+        // DAMPED (the no-damping rule is only for the gameplay body's jump/fall feel).
+        const float NeckStretchDamper = 7.5f;
+        // (head weight 12.6 N + hanging rope ~6.5 N) / NeckStretchSpring.
+        const float NeckRestPreload = 0.19f;
+        // Neck sway (head lags the body sideways / forward-back). 2.5 Hz 0.65 with tilt 70-6 "looked weird" (user):
+        // the head hung 35 cm behind at a run and the idle rope pulled it up to 25 cm off the body.
+        const float NeckSwayFrequency = 3.2f;
+        const float NeckSwayDamping = 0.7f;
+        // Neck tilt (head leaning on the neck).
+        const float NeckTiltSpring = 90f;
+        const float NeckTiltDamper = 7f;
+        // Limb spin damping (1/s): shaken arms / knots lose their spin fast, like light rubber in air.
+        const float BalloonLimbSpinDamping = 3f; // knots: 8 held them still (1-3 deg at a run); they flap at 3
+        // Arms lose motion through their joint springs (relative to the body), not by dragging on the air.
+        const float BalloonArmSpinDamping = 3f;
 
         // Rope: 24 x 0.16 m segments = 3.84 m. The chain itself is the connection.
         // Strength comes from the TGS solver, 100 Hz physics and these iteration counts
         // (tested: a dangling partner stretches the whole rope ~5 mm once settled).
-        // Light, like an air tube (see BalloonTube.ropeGravityScale): a heavy rope halves the jump.
+        // Small mass, big gravity: the rope falls at 6.4x (BalloonTube.ropeGravityScale), so its WEIGHT on the heads
+        // is mass x 6.4 (5.8 N hanging off each head at rest). The neck preload and the tow / hanging thresholds
+        // are set against that load. More mass makes a taut rope vibrate and a heavy rope halves the jump.
         const int RopeSegments = 24;
         const float RopeSegmentLength = 0.16f;
         const float RopeRadius = 0.05f;
-        const float RopeSegmentMass = 0.03f;
+        const float RopeSegmentMass = 0.0094f;
         const int RopeSolverIterations = 40;
         const int RopeSolverVelocityIterations = 10;
         // Max bend per rope joint (degrees). 45 still lets it wrap poles ~0.4 m wide and up.
@@ -117,6 +150,12 @@ namespace MakeMeFloat.EditorTools
             Build(Seesaw, overwrite, BuildSeesaw);
             Build(Sign, overwrite, BuildSign);
             Build(Pole, overwrite, BuildPole);
+            Build(GrabHandle, overwrite, BuildGrabHandle);
+            Build(GrabPole, overwrite, BuildGrabPole);
+            Build(GrabBox, overwrite, BuildGrabBox);
+            // Heavy crate: one balloon delivers ~62 N of pull (its own feet rub off the rest), two ~124 N. 20 kg at
+            // 0.45 static friction needs 88 N to start (one can't, two can), 0.3 sliding = 59 N to keep going.
+            Build(GrabCrate, overwrite, BuildGrabCrate);
             Build(CoopCamera, overwrite, BuildCamera);
 
             AssetDatabase.SaveAssets();
@@ -146,26 +185,352 @@ namespace MakeMeFloat.EditorTools
 
         static GameObject BuildBalloonP1()
         {
+            // P1 = Gus.
             var c = CreateCharacter("Balloon_P1", 0,
                 Mat("Balloon_P1_Body", new Color(0.95f, 0.35f, 0.35f), 0.75f),
-                Mat("Balloon_P1_Head", new Color(1f, 0.45f, 0.45f), 0.85f));
+                Mat("Balloon_P1_Head", new Color(1f, 0.45f, 0.45f), 0.85f),
+                GusModel, CharacterSkin("Gus", new Color(1f, 0.55f, 0.5f)), MatUnlit("Marker_P1", new Color(1f, 0.35f, 0.35f)));
             return c.gameObject;
         }
 
         static GameObject BuildBalloonP2()
         {
-            var bodyMat = Mat("Balloon_P2_Body", new Color(0.3f, 0.6f, 0.95f), 0.75f);
-            var headMat = Mat("Balloon_P2_Head", new Color(0.4f, 0.7f, 1f), 0.85f);
-            return Variant(BalloonP1, "Balloon_P2", go =>
+            // P2 = Poe. Built directly (not a variant of P1) because it carries a different model.
+            var c = CreateCharacter("Balloon_P2", 1,
+                Mat("Balloon_P2_Body", new Color(0.3f, 0.6f, 0.95f), 0.75f),
+                Mat("Balloon_P2_Head", new Color(0.4f, 0.7f, 1f), 0.85f),
+                PoeModel, CharacterSkin("Poe", new Color(0.5f, 0.72f, 1f)), MatUnlit("Marker_P2", new Color(0.35f, 0.65f, 1f)));
+            return c.gameObject;
+        }
+
+        /// <summary>
+        /// Skin material for a character model. Uses Art/Characters/Textures/T_{name}_BaseColor.png
+        /// when it exists (the source textures weren't available at export), else a flat tint.
+        /// </summary>
+        static Material CharacterSkin(string name, Color tint)
+        {
+            var mat = Mat($"M_{name}_Skin", tint, 0.6f);
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/Textures/T_{name}_BaseColor.png");
+            if (tex && mat.GetTexture("_BaseMap") != tex)
             {
-                go.GetComponent<LocalBalloonInput>().playerIndex = 1;
-                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetColor("_BaseColor", Color.white);
+                EditorUtility.SetDirty(mat);
+            }
+            return mat;
+        }
+
+        static Material EyeMaterial()
+        {
+            var mat = Mat("M_Balloon_Eye", new Color(0.08f, 0.08f, 0.1f), 0.9f);
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/Textures/T_Balloon_Eye.png");
+            if (tex && mat.GetTexture("_BaseMap") != tex)
+            {
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetColor("_BaseColor", Color.white);
+                EditorUtility.SetDirty(mat);
+            }
+            return mat;
+        }
+
+        /// <summary>Nests the character model prefab under the root and hooks up BalloonVisualRig.</summary>
+        static bool AttachModel(GameObject root, BalloonCharacter c, string modelPath, Material skin)
+        {
+            // Collider fitting reads the mesh vertices: the model must be Read/Write enabled.
+            if (AssetImporter.GetAtPath(modelPath) is ModelImporter mi && !mi.isReadable)
+            {
+                mi.isReadable = true;
+                mi.SaveAndReimport();
+            }
+            var modelAsset = Load(modelPath);
+            if (!modelAsset) return false;
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, root.transform);
+            model.name = "Model";
+            model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity); // feet on the ground, facing +Z
+            var eye = EyeMaterial();
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var mats = smr.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    mats[i] = mats[i] && mats[i].name.Contains("Eye") ? eye : skin;
+                smr.sharedMaterials = mats;
+                smr.updateWhenOffscreen = true; // bones are moved by script; keep bounds honest
+            }
+            var anim = model.GetComponent<Animator>();
+            if (anim) anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+            Transform headBone = null;
+            foreach (var t in model.GetComponentsInChildren<Transform>())
+                if (t.name == "Head") { headBone = t; break; }
+            if (headBone)
+            {
+                // Head bone sits at the art head centre: shrink it, then drop it so the chin stays on the neck
+                // (lines up with the physics head). Done before BuildRagdoll so head knots fit the scaled mesh.
+                headBone.localScale *= HeadScale;
+                headBone.position += model.transform.up * (HeadRadius - ArtHeadRadius);
+            }
+            var rig = root.AddComponent<BalloonVisualRig>();
+            rig.character = c;
+            rig.model = model.transform;
+            rig.headBone = headBone;
+            // Face: the head mesh's blendshapes (balloon puff, landing squash, expressions, blinks).
+            var face = root.AddComponent<BalloonFace>();
+            face.character = c;
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (smr.name.EndsWith("_Head")) face.head = smr;
+            BuildRagdoll(root, c, model.transform);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ active ragdoll limbs
+
+        static Transform FindBone(Transform model, string name)
+        {
+            foreach (var t in model.GetComponentsInChildren<Transform>()) if (t.name == name) return t;
+            return null;
+        }
+
+        /// <summary>
+        /// Capsule fitted (in <paramref name="frame"/>'s space) around the rest-pose vertices whose
+        /// strongest weight is one of <paramref name="boneNames"/>.
+        /// </summary>
+        static CapsuleCollider FitCapsule(GameObject go, Transform frame, Transform model, string[] boneNames, float radiusScale)
+        {
+            var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var max = -min;
+            int count = 0;
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var mesh = smr.sharedMesh;
+                var bones = smr.bones;
+                var bind = mesh.bindposes;
+                var weights = mesh.boneWeights;
+                var verts = mesh.vertices;
+                var wanted = new bool[bones.Length];
+                for (int b = 0; b < bones.Length; b++)
+                    wanted[b] = bones[b] && System.Array.IndexOf(boneNames, bones[b].name) >= 0;
+                for (int i = 0; i < verts.Length; i++)
                 {
-                    if (r.name == "HeadVisual") r.sharedMaterial = headMat;
-                    else if (r.name == "BodyVisual") r.sharedMaterial = bodyMat;
-                    else if (r.name == "GroundMarker") r.sharedMaterial = MatUnlit("Marker_P2", new Color(0.35f, 0.65f, 1f));
+                    int bi = weights[i].boneIndex0; // strongest influence
+                    if (!wanted[bi]) continue;
+                    Vector3 world = bones[bi].localToWorldMatrix.MultiplyPoint3x4(bind[bi].MultiplyPoint3x4(verts[i]));
+                    Vector3 p = frame.InverseTransformPoint(world);
+                    min = Vector3.Min(min, p); max = Vector3.Max(max, p); count++;
                 }
-            });
+            }
+            var cap = go.AddComponent<CapsuleCollider>();
+            if (count == 0) { cap.radius = 0.05f; cap.height = 0.1f; return cap; }
+            Vector3 size = max - min;
+            int dir = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            float a = size[(dir + 1) % 3], b2 = size[(dir + 2) % 3];
+            cap.direction = dir;
+            cap.center = (min + max) * 0.5f;
+            cap.radius = Mathf.Max(0.02f, (a + b2) * 0.25f * radiusScale);
+            cap.height = Mathf.Max(cap.radius * 2f, size[dir]);
+            return cap;
+        }
+
+        struct LimbSpec
+        {
+            public string bone, parent; public LimbRole role; public int side;
+            public float mass, freq, damping;
+            public string[] collide; public float radiusScale;
+            public Vector3 twistAxisWorld; // primary joint axis (world, rest pose)
+            public float twistLow, twistHigh, swingY, swingZ, linearLimit;
+        }
+
+        static void BuildRagdoll(GameObject root, BalloonCharacter c, Transform model)
+        {
+            int layer = LayerMask.NameToLayer("BalloonLimb");
+            var specs = new System.Collections.Generic.List<LimbSpec>();
+            foreach (var (s, sign) in new[] { ("L", -1), ("R", 1) })
+            {
+                // Simple connected arm from the rig: Shoulder (static, on the body) -> UpperArm (pivot at the
+                // arm root = shoulder joint) -> Forearm (elbow, halfway; includes the hand).
+                Transform upper = FindBone(model, $"UpperArm.{s}"), fore = FindBone(model, $"Forearm.{s}");
+                Vector3 armDir = upper && fore ? (fore.position - upper.position).normalized : Vector3.right * sign;
+                // Balloon arms: inflated, so they hold their relaxed pose and spring back QUICKLY (fast spring, damped
+                // in the joint). A slow spring + heavy air drag pinned both arms straight back at a run and let them
+                // whip on jumps. Shoulder still the loosest joint: the whole arm moves from its root.
+                specs.Add(new LimbSpec { bone = $"UpperArm.{s}", parent = "body", role = LimbRole.Arm, side = sign, mass = 0.1f,
+                    freq = 3f, damping = 0.6f, collide = new[] { $"UpperArm.{s}" }, radiusScale = 0.9f,
+                    twistAxisWorld = armDir, twistLow = -40f, twistHigh = 40f, swingY = 95f, swingZ = 95f, linearLimit = 0.04f });
+                // Elbow: forearm + hand swing as one piece and lag/flap behind the upper arm.
+                specs.Add(new LimbSpec { bone = $"Forearm.{s}", parent = $"UpperArm.{s}", role = LimbRole.Forearm, side = sign, mass = 0.06f,
+                    freq = 4.5f, damping = 0.55f, collide = new[] { $"Forearm.{s}" }, radiusScale = 0.85f,
+                    twistAxisWorld = armDir, twistLow = -20f, twistHigh = 20f, swingY = 60f, swingZ = 60f, linearLimit = 0.03f });
+                // Leg: pivots at the hip inside the body; carries the foot (collider fitted to the foot).
+                specs.Add(new LimbSpec { bone = $"Leg.{s}", parent = "body", role = LimbRole.Foot, side = sign, mass = 0.06f,
+                    // Kinematic (see below): freq / limits here are unused.
+                    freq = 16f, damping = 0.45f, collide = new[] { $"Foot.{s}" }, radiusScale = 0.8f,
+                    twistAxisWorld = Vector3.right, twistLow = -150f, twistHigh = 150f, swingY = 15f, swingZ = 50f, linearLimit = 0.38f });
+            }
+            // Knot: Gus's sits on his head, Poe's on his rear. Low damping = boing.
+            Transform knot = FindBone(model, "Knot"), knotEnd = FindBone(model, "Knot_End");
+            if (knot && knotEnd)
+            {
+                bool onHead = false; // Gus's knot hangs off the head (via KnotBase), Poe's off the pelvis
+                for (var p = knot.parent; p; p = p.parent) if (p.name == "Head") { onHead = true; break; }
+                Vector3 kDir = (knotEnd.position - knot.position).normalized;
+                specs.Add(new LimbSpec { bone = "Knot", parent = onHead ? "head" : "body", role = LimbRole.Knot, mass = 0.02f,
+                    freq = 5f, damping = 0.12f, collide = new[] { "Knot" }, radiusScale = 0.9f,
+                    twistAxisWorld = kDir, twistLow = -25f, twistHigh = 25f, swingY = 50f, swingZ = 50f, linearLimit = 0.03f });
+                specs.Add(new LimbSpec { bone = "Knot_End", parent = "Knot", role = LimbRole.Knot, mass = 0.015f,
+                    freq = 6.5f, damping = 0.1f, collide = new[] { "Knot_End" }, radiusScale = 0.8f,
+                    twistAxisWorld = kDir, twistLow = -30f, twistHigh = 30f, swingY = 60f, swingZ = 60f, linearLimit = 0.03f });
+            }
+
+            var container = new GameObject("Ragdoll").transform;
+            container.SetParent(root.transform, false);
+            var ragdoll = root.AddComponent<BalloonRagdoll>();
+            ragdoll.character = c;
+
+            // The model is VISUAL ONLY. Like a physics asset with kinematic torso/head bodies: KINEMATIC rigidbodies
+            // in the pose of the model's Body and Head bones (BalloonRagdoll moves them onto the capsule / sphere
+            // every physics step), and only the limbs simulate, jointed to those — never to the gameplay capsule /
+            // sphere. They are SEPARATE objects in the Ragdoll container, not the bones themselves: the visual rig
+            // moves/rescales the bones every rendered frame (interpolated), which jerked the joints (knot shaking,
+            // arms tripping the leash).
+            Rigidbody KinematicBone(string boneName)
+            {
+                var b = FindBone(model, boneName);
+                var g = new GameObject("Phys_" + boneName);
+                g.transform.SetParent(container, false);
+                g.transform.SetPositionAndRotation(b.position, b.rotation);
+                g.transform.localScale = b.lossyScale;   // head bone is scaled (HeadScale): joint anchors match the art
+                var arb = g.AddComponent<Rigidbody>();
+                arb.isKinematic = true;
+                arb.useGravity = false;
+                arb.interpolation = RigidbodyInterpolation.None;
+                return arb;
+            }
+            ragdoll.bodyBone = KinematicBone("Body");
+            ragdoll.headBone = KinematicBone("Head");
+
+            // Torso blocker: fitted to the visible torso, inside the body capsule, on the kinematic Body proxy (not
+            // the gameplay body), so arms bumping it can't push the character. Only arms collide with it.
+            var blockerGo = new GameObject("TorsoBlocker");
+            blockerGo.layer = BalloonRagdoll.BlockerLayer; // never seen by the movement probes (see BalloonRagdoll.Awake)
+            blockerGo.transform.SetPositionAndRotation(c.body.position, c.body.rotation); // fit in the body's frame...
+            blockerGo.transform.SetParent(ragdoll.bodyBone.transform, true);              // ...but ride on the bone
+            var fit = FitCapsule(blockerGo, blockerGo.transform, model, new[] { "Body" }, 1f);
+            var capC = c.bodyCollider;
+            float maxR = capC.radius - 0.02f;
+            fit.radius = Mathf.Min(fit.radius, maxR);
+            fit.height = Mathf.Min(fit.height, capC.height - 0.04f);
+            fit.center = new Vector3(0f, Mathf.Clamp(fit.center.y, -capC.height * 0.5f + fit.radius, capC.height * 0.5f - fit.radius), 0f);
+            fit.sharedMaterial = PhysMat("Balloon_Limb", 0f, 0f, 0.2f, PhysicsMaterialCombine.Minimum);
+            ragdoll.torsoBlocker = fit;
+            var made = new System.Collections.Generic.Dictionary<string, Rigidbody>();
+            // Slippery balloon rubber: limbs bump and bounce off things but never snag a jump on a ledge lip.
+            var limbPhys = PhysMat("Balloon_Limb", 0f, 0f, 0.2f, PhysicsMaterialCombine.Minimum);
+
+            foreach (var sp in specs)
+            {
+                var bone = FindBone(model, sp.bone);
+                if (!bone) continue;
+                var go = new GameObject("RB_" + sp.bone);
+                go.transform.SetParent(container, false);
+                go.transform.SetPositionAndRotation(bone.position, bone.rotation);
+                if (layer >= 0) go.layer = layer;
+
+                var rb = go.AddComponent<Rigidbody>();
+                rb.mass = sp.mass;
+                rb.linearDamping = 0.05f;
+                // Balloon rubber is super light: shaken parts lose their spin almost at once.
+                rb.angularDamping = sp.role == LimbRole.Foot ? 0.05f : sp.role == LimbRole.Knot ? BalloonLimbSpinDamping : BalloonArmSpinDamping;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                // Arm/hand chains get extra solver work so the wrist limit holds while the arm pumps.
+                bool armChain = sp.role == LimbRole.Arm || sp.role == LimbRole.Hand;
+                rb.solverIterations = armChain ? 24 : 12;
+                rb.solverVelocityIterations = armChain ? 8 : 4;
+                rb.maxAngularVelocity = 40f;
+
+                var cap = FitCapsule(go, go.transform, model, sp.collide, sp.radiusScale);
+                cap.sharedMaterial = limbPhys;
+                if (sp.role == LimbRole.Arm && cap.direction == 1)
+                {
+                    // Trim the shoulder end: the arm root sits inside the torso, so a full-length collider
+                    // would always overlap the torso blocker. Starting 14 cm out lets the body block the arm.
+                    const float trim = 0.14f;
+                    float start = cap.center.y - cap.height * 0.5f, end = cap.center.y + cap.height * 0.5f;
+                    start = Mathf.Max(start, trim);
+                    cap.radius = Mathf.Min(cap.radius, (end - start) * 0.5f); // keep the capsule inside [start, end]
+                    cap.height = Mathf.Max(cap.radius * 2f, end - start);
+                    cap.center = new Vector3(cap.center.x, (start + end) * 0.5f, cap.center.z);
+                }
+                if (sp.role == LimbRole.Foot)
+                {
+                    // Clear of the floor at rest (the body capsule stands on the ground, not the feet),
+                    // so feet only bump into steps and walls instead of being shoved by the ground.
+                    cap.height *= 0.75f;
+                    cap.center += go.transform.InverseTransformDirection(Vector3.up) * 0.07f;
+                    // Legs are KINEMATIC: BalloonRagdoll sets their pose directly every frame (exact cartoon
+                    // gait, no spring lag). No joint — a kinematic limb jointed to the body would drag the body.
+                    rb.isKinematic = true;
+                    rb.interpolation = RigidbodyInterpolation.None; // pose is written straight to the bone in LateUpdate
+                    made[sp.bone] = rb;
+                    ragdoll.limbs.Add(new RagdollLimb { name = sp.bone, role = sp.role, side = sp.side, bone = bone, rb = rb });
+                    continue;
+                }
+
+                Rigidbody parent = sp.parent == "body" ? ragdoll.bodyBone : sp.parent == "head" ? ragdoll.headBone : made[sp.parent];
+                var j = go.AddComponent<ConfigurableJoint>();
+                j.connectedBody = parent;
+                j.autoConfigureConnectedAnchor = false;
+                j.anchor = Vector3.zero;
+                j.connectedAnchor = parent.transform.InverseTransformPoint(go.transform.position);
+                Vector3 axis = go.transform.InverseTransformDirection(sp.twistAxisWorld).normalized;
+                Vector3 secondary = go.transform.InverseTransformDirection(Vector3.up);
+                if (Mathf.Abs(Vector3.Dot(axis, secondary.normalized)) > 0.95f) secondary = go.transform.InverseTransformDirection(Vector3.forward);
+                j.axis = axis;
+                j.secondaryAxis = secondary;
+                // Knots: small, sprung positional play (squash & stretch at the joint), hard limited.
+                // Arms: plain ball joints (position LOCKED). The sliding play on these light, off-centre bodies
+                // turned fast body turns (12 rad/s yaw) into 2000+ rad/s blow-ups that tore the arms off.
+                bool armJoint = sp.role == LimbRole.Arm || sp.role == LimbRole.Forearm || sp.role == LimbRole.Hand;
+                j.xMotion = j.yMotion = j.zMotion = armJoint ? ConfigurableJointMotion.Locked : ConfigurableJointMotion.Limited;
+                j.linearLimit = new SoftJointLimit { limit = sp.linearLimit, contactDistance = 0.01f };
+                // Rotation: knots keep their limits (they're tuned); arms, hands and feet swing freely,
+                // held only by their springs (user: "no limit except knot").
+                j.angularXMotion = j.angularYMotion = j.angularZMotion =
+                    sp.role == LimbRole.Knot ? ConfigurableJointMotion.Limited : ConfigurableJointMotion.Free;
+                j.lowAngularXLimit = new SoftJointLimit { limit = sp.twistLow };
+                j.highAngularXLimit = new SoftJointLimit { limit = sp.twistHigh };
+                j.angularYLimit = new SoftJointLimit { limit = sp.swingY };
+                j.angularZLimit = new SoftJointLimit { limit = sp.swingZ };
+                // Upper arms are jointed to the body, whose torso blocker must still push them: a joint with
+                // enableCollision off would silently disable that contact. (Other body colliders are ignored
+                // per collider pair in BalloonRagdoll.Start.)
+                j.enableCollision = sp.role == LimbRole.Arm;
+                j.enablePreprocessing = false;
+                // Body/head parents are kinematic bones (infinite mass), so this only matters limb-to-limb:
+                // the parent limb counts as heavier so a hand can't yank its arm around.
+                // (connectedMassScale scales the parent's INVERSE mass, so < 1 = heavier parent.)
+                j.connectedMassScale = sp.parent == "body" || sp.parent == "head" ? 1f : 0.25f;
+                made[sp.bone] = rb;
+
+                ragdoll.limbs.Add(new RagdollLimb { name = sp.bone, role = sp.role, side = sp.side, bone = bone, rb = rb, joint = j,
+                    frequency = sp.freq, dampingRatio = sp.damping,
+                    // Balloon-light arms float; hands carry some weight so they flap behind; knots stay perky.
+                    // Arms feel real weight so they hang and swing from the shoulder; knots stay perky.
+                    gravityScale = sp.role switch { LimbRole.Foot => 1f, LimbRole.Knot => 0.3f, _ => 0.7f },
+                    // Air drag: balloon rubber loses motion fast. The arm trails back from the shoulder, the hand
+                    // flaps at the wrist, knots settle quickly instead of shaking.
+                    // Arms: only a little, so they trail slightly at a run / fall instead of being pinned behind.
+                    airDrag = sp.role switch { LimbRole.Arm => 2.5f, LimbRole.Forearm => 3.5f, LimbRole.Knot => 6f, _ => 0.05f } });
+            }
+
+            // Fingers: code-driven jiggle, parents before children.
+            var fingers = new System.Collections.Generic.List<Transform>();
+            foreach (var s in new[] { "L", "R" })
+                foreach (var n in new[] { "Index_01", "Index_02", "Middle_01", "Middle_02", "Thumb" })
+                {
+                    var f = FindBone(model, $"{n}.{s}");
+                    if (f) fingers.Add(f);
+                }
+            ragdoll.fingers = fingers.ToArray();
         }
 
         static GameObject BuildPair()
@@ -190,6 +555,7 @@ namespace MakeMeFloat.EditorTools
             tube.a = a.GetComponent<BalloonCharacter>();
             tube.b = b.GetComponent<BalloonCharacter>();
             tube.maxLength = RopeSegments * RopeSegmentLength;
+            tube.headBackAnchor = new Vector3(0f, 0.05f * HeadScale, -HeadRadius);
             BuildRope(tube);
 
             var respawn = root.AddComponent<PairRespawn>();
@@ -313,8 +679,10 @@ namespace MakeMeFloat.EditorTools
             return pts;
         }
 
-        static BalloonCharacter CreateCharacter(string name, int playerIndex, Material bodyMat, Material headMat)
+        static BalloonCharacter CreateCharacter(string name, int playerIndex, Material bodyMat, Material headMat,
+            string modelPath, Material skin, Material markerMat)
         {
+            bool hasModel = Load(modelPath); // primitives only as a fallback when the art is missing
             var bodyPhys = PhysMat("Balloon_Body", 0.8f, 0.6f, 0f, PhysicsMaterialCombine.Average);
             var headPhys = PhysMat("Balloon_Head", 0.4f, 0.3f, 0.35f, PhysicsMaterialCombine.Average);
 
@@ -337,11 +705,14 @@ namespace MakeMeFloat.EditorTools
             // Body never tips over: only yaw is free. Pulls tilt the head (neck joint) instead.
             body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
 
-            Visual(PrimitiveType.Capsule, bodyGo.transform, Vector3.zero, Quaternion.identity,
-                new Vector3(BodyRadius * 2f, BodyHeight * 0.5f, BodyRadius * 2f), bodyMat, "BodyVisual");
-            // Body facing: a small dark tab on the chest (turns with the body's yaw only).
-            Visual(PrimitiveType.Cube, bodyGo.transform, new Vector3(0f, 0.15f, BodyRadius - 0.02f), Quaternion.identity,
-                new Vector3(0.2f, 0.14f, 0.12f), Mat("Balloon_FacingBody", new Color(0.15f, 0.15f, 0.2f), 0.3f), "BodyFacing");
+            if (!hasModel)
+            {
+                Visual(PrimitiveType.Capsule, bodyGo.transform, Vector3.zero, Quaternion.identity,
+                    new Vector3(BodyRadius * 2f, BodyHeight * 0.5f, BodyRadius * 2f), bodyMat, "BodyVisual");
+                // Body facing: a small dark tab on the chest (turns with the body's yaw only).
+                Visual(PrimitiveType.Cube, bodyGo.transform, new Vector3(0f, 0.15f, BodyRadius - 0.02f), Quaternion.identity,
+                    new Vector3(0.2f, 0.14f, 0.12f), Mat("Balloon_FacingBody", new Color(0.15f, 0.15f, 0.2f), 0.3f), "BodyFacing");
+            }
 
             // Head
             var headGo = new GameObject("Head");
@@ -356,10 +727,13 @@ namespace MakeMeFloat.EditorTools
             sph.radius = HeadRadius;
             sph.sharedMaterial = headPhys;
 
-            Visual(PrimitiveType.Sphere, headGo.transform, Vector3.zero, Quaternion.identity, Vector3.one * (HeadRadius * 2f), headMat, "HeadVisual");
-            // Head facing: a yellow nose (follows the head's own tilt and twist, separate from the body).
-            Visual(PrimitiveType.Capsule, headGo.transform, new Vector3(0f, 0.02f, HeadRadius - 0.01f), Quaternion.Euler(90f, 0f, 0f),
-                new Vector3(0.13f, 0.11f, 0.13f), Mat("Balloon_FacingHead", new Color(1f, 0.85f, 0.2f), 0.4f), "HeadFacing");
+            if (!hasModel)
+            {
+                Visual(PrimitiveType.Sphere, headGo.transform, Vector3.zero, Quaternion.identity, Vector3.one * (HeadRadius * 2f), headMat, "HeadVisual");
+                // Head facing: a yellow nose (follows the head's own tilt and twist, separate from the body).
+                Visual(PrimitiveType.Capsule, headGo.transform, new Vector3(0f, 0.02f, HeadRadius - 0.01f), Quaternion.Euler(90f, 0f, 0f),
+                    new Vector3(0.13f, 0.11f, 0.13f), Mat("Balloon_FacingHead", new Color(1f, 0.85f, 0.2f), 0.4f), "HeadFacing");
+            }
 
             // Neck: springy and limited. Pulls bend the head first, then drag the body.
             var neck = headGo.AddComponent<ConfigurableJoint>();
@@ -368,12 +742,17 @@ namespace MakeMeFloat.EditorTools
             neck.anchor = new Vector3(0f, -HeadRadius, 0f);
             neck.connectedAnchor = new Vector3(0f, BodyHeight * 0.5f + NeckGap, 0f);
             // Linear X = along the neck (axis is up): limited and sprung, so landings tuck the head
-            // in and a dangling body stretches the neck. Sideways stays locked.
-            neck.xMotion = ConfigurableJointMotion.Limited;
-            neck.yMotion = neck.zMotion = ConfigurableJointMotion.Locked;
+            // in and a dangling body stretches the neck.
+            // Linear Y/Z = sideways (forward/back, left/right): a soft limited sway, so the BODY moves first
+            // (tummy out) and the head lags a little behind, then catches up. Acceleration drives: the lag is
+            // the same whatever the head's mass (~35 cm at a full-speed start). Shares the 35 cm linear limit.
+            neck.xMotion = neck.yMotion = neck.zMotion = ConfigurableJointMotion.Limited;
             neck.linearLimit = new SoftJointLimit { limit = NeckStretchLimit, contactDistance = 0.01f };
             neck.xDrive = new JointDrive { positionSpring = NeckStretchSpring, positionDamper = NeckStretchDamper, maximumForce = float.MaxValue };
-            // Pre-load so head + rope weight (~5 cm sag) rests at the design height. Joint target
+            float sw = 2f * Mathf.PI * NeckSwayFrequency;
+            neck.yDrive = neck.zDrive = new JointDrive { positionSpring = sw * sw, positionDamper = 2f * NeckSwayDamping * sw,
+                                                         maximumForce = float.MaxValue, useAcceleration = true };
+            // Pre-load so head + rope weight (~19 cm sag) rests at the design height. Joint target
             // positions are inverted, so negative = head up.
             neck.targetPosition = new Vector3(-NeckRestPreload, 0f, 0f);
             // Primary axis = up, so angular X is the head's TWIST (yaw relative to the body) and
@@ -389,7 +768,7 @@ namespace MakeMeFloat.EditorTools
             neck.rotationDriveMode = RotationDriveMode.XYAndZ;
             neck.angularXDrive = new JointDrive { positionSpring = NeckTwistSpring, positionDamper = NeckTwistDamper, maximumForce = float.MaxValue };
             // Tilt: carries the rope (~5° rest tilt); towing leans the head ~20° toward the pull.
-            neck.angularYZDrive = new JointDrive { positionSpring = 80f, positionDamper = 5f, maximumForce = float.MaxValue };
+            neck.angularYZDrive = new JointDrive { positionSpring = NeckTiltSpring, positionDamper = NeckTiltDamper, maximumForce = float.MaxValue };
             neck.enableCollision = false;
             neck.enablePreprocessing = false;
 
@@ -408,11 +787,86 @@ namespace MakeMeFloat.EditorTools
             markerGo.transform.SetParent(root.transform, false);
             markerGo.AddComponent<MeshFilter>().sharedMesh = GroundMarkerMesh();
             var mr = markerGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = MatUnlit("Marker_P1", new Color(1f, 0.35f, 0.35f));
+            mr.sharedMaterial = markerMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             markerGo.AddComponent<GroundMarker>().character = c;
+
+            if (hasModel) AttachModel(root, c, modelPath, skin);
+            AddGrab(root, c);
+            AddFootDust(root, c);
             return c;
+        }
+
+        /// <summary>
+        /// Cartoon foot dust: a particle system on the character root (it never emits by itself;
+        /// BalloonFootDust tells it where). Chunky little balls that pop up and shrink away, drawn as
+        /// sphere meshes so they match the balloon art. Safe to call again on an existing prefab.
+        /// </summary>
+        public static BalloonFootDust AddFootDust(GameObject root, BalloonCharacter c)
+        {
+            var old = root.transform.Find("FootDust");
+            if (old) Object.DestroyImmediate(old.gameObject);
+            var go = new GameObject("FootDust");
+            go.transform.SetParent(root.transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.5f);
+            // Puff diameter in metres (the built-in sphere is not 1 m across: sizes are divided by its real width).
+            // Big on purpose: the landing ring is a cloud round the feet. Puffs a third this size read as
+            // "too subtle" (user); this size was "cute".
+            var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            float perMetre = 1f / Mathf.Max(0.01f, sphere.bounds.size.x);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.32f * perMetre, 0.6f * perMetre);
+            main.startSpeed = 0f; // BalloonFootDust gives each puff its velocity
+            main.startColor = Color.white;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = 0f;
+            main.maxParticles = 80;
+
+            var emission = ps.emission; emission.enabled = false;
+            var shape = ps.shape; shape.enabled = false;
+
+            // Puffs lose their speed quickly: they pop out, then hang and shrink.
+            var limit = ps.limitVelocityOverLifetime;
+            limit.enabled = true;
+            limit.drag = 4f;
+            limit.multiplyDragByParticleSize = false;
+            limit.multiplyDragByParticleVelocity = false;
+
+            // Pop up fast, shrink to nothing.
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.35f), new Keyframe(0.22f, 1f), new Keyframe(1f, 0f)));
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = sphere;
+            r.alignment = ParticleSystemRenderSpace.World;
+            // Matte warm white that glows a little, so puffs stay bright on their shaded side (plain Lit read as grey).
+            var dustColor = new Color(1f, 0.98f, 0.93f);
+            var dustMat = Mat("FX_Dust", dustColor, 0.05f);
+            dustMat.SetColor("_BaseColor", dustColor);
+            dustMat.EnableKeyword("_EMISSION");
+            dustMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            dustMat.SetColor("_EmissionColor", dustColor * 0.5f);
+            EditorUtility.SetDirty(dustMat);
+            r.sharedMaterial = dustMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+
+            var fx = root.GetComponent<BalloonFootDust>();
+            if (!fx) fx = root.AddComponent<BalloonFootDust>();
+            fx.character = c;
+            fx.ragdoll = root.GetComponent<BalloonRagdoll>();
+            fx.dust = ps;
+            return fx;
         }
 
         /// <summary>Flat ring (radius ~0.5) with an arrow in front (+Z), facing up. Saved as an asset.</summary>
@@ -554,6 +1008,190 @@ namespace MakeMeFloat.EditorTools
             return root;
         }
 
+        // ------------------------------------------------------------------ grab
+
+        /// <summary>
+        /// Grab parts on a character (see BalloonGrab): a kinematic anchor that owns the joint used for static
+        /// grab points, and a second joint on the body for loose objects. Both are completely free until a grab.
+        /// </summary>
+        public static void AddGrab(GameObject root, BalloonCharacter c)
+        {
+            if (root.GetComponent<BalloonGrab>()) return;
+            var shoulder = new Vector3(0f, 0.25f, 0f);
+
+            var anchorGo = new GameObject("GrabAnchor");
+            anchorGo.transform.SetParent(root.transform, false);
+            anchorGo.transform.position = c.body.transform.TransformPoint(shoulder);
+            var arb = anchorGo.AddComponent<Rigidbody>();
+            arb.isKinematic = true;
+            arb.useGravity = false;
+            var sj = anchorGo.AddComponent<ConfigurableJoint>();
+            sj.connectedBody = c.body;
+            sj.autoConfigureConnectedAnchor = false;
+            sj.anchor = Vector3.zero;
+            sj.connectedAnchor = shoulder;
+            sj.axis = Vector3.right;          // laid along a pole when one is grabbed
+            sj.secondaryAxis = Vector3.up;
+            sj.enablePreprocessing = false;
+
+            var oj = c.body.gameObject.AddComponent<ConfigurableJoint>();
+            oj.autoConfigureConnectedAnchor = false;
+            oj.anchor = shoulder;
+            oj.enableCollision = true;         // the body still bumps the box it is holding
+            oj.enablePreprocessing = false;
+
+            var g = root.AddComponent<BalloonGrab>();
+            g.character = c;
+            g.anchor = arb;
+            g.staticJoint = sj;
+            g.objectJoint = oj;
+            g.shoulderLocal = shoulder;
+        }
+
+        /// <summary>Adds the grab parts to the existing character prefabs without rebuilding them.</summary>
+        public static void AddGrabToCharacterPrefabs()
+        {
+            foreach (var path in new[] { BalloonP1, BalloonP2 })
+            {
+                var root = PrefabUtility.LoadPrefabContents(path);
+                AddGrab(root, root.GetComponent<BalloonCharacter>());
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        static Material GrabMat() => Mat("Level_Grab", new Color(1f, 0.82f, 0.15f), 0.6f);
+        static Material GrabAccent() => Mat("Level_GrabAccent", new Color(0.95f, 0.3f, 0.25f), 0.6f);
+
+        /// <summary>Rebuilds only the grab props (their look changes often). Scene instances must be re-placed.</summary>
+        public static void RebuildGrabPrefabs()
+        {
+            Build(GrabHandle, true, BuildGrabHandle);
+            Build(GrabPole, true, BuildGrabPole);
+            Build(GrabBox, true, BuildGrabBox);
+            Build(GrabCrate, true, BuildGrabCrate);
+            AssetDatabase.SaveAssets();
+        }
+
+        // The props below are PLACEHOLDER shapes built from primitives: big and chunky on purpose (stylised, not
+        // real-world scale). Swap the "Visual" children for real art; the GrabPoint (with its localRadius) is all
+        // the gameplay needs.
+
+        /// <summary>Chunky bar with ball ends, 0.9 m long along X. No collider: only hands touch it.</summary>
+        static GameObject BuildGrabHandle()
+        {
+            var root = new GameObject("GrabHandle");
+            Visual(PrimitiveType.Cylinder, root.transform, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.16f, 0.45f, 0.16f), GrabMat(), "Bar");
+            foreach (float x in new[] { -0.45f, 0.45f })
+                Visual(PrimitiveType.Sphere, root.transform, new Vector3(x, 0f, 0f), Quaternion.identity, Vector3.one * 0.32f, GrabAccent(), "Ball");
+            var gp = root.AddComponent<GrabPoint>();
+            gp.kind = GrabKind.Handle;
+            gp.localRadius = 0.08f;
+            return root;
+        }
+
+        /// <summary>Unit striped pole (1 m wide, 2 m tall, pivot at the base; scale per placement) you can grab anywhere along.</summary>
+        static GameObject BuildGrabPole()
+        {
+            var root = BuildPole();
+            root.name = "GrabPole";
+            root.isStatic = false;
+            var mat = Mat("Level_GrabPole", Color.white, 0.6f);
+            var stripes = HoseStripeTexture();
+            if (mat.GetTexture("_BaseMap") != stripes)
+            {
+                mat.SetTexture("_BaseMap", stripes);
+                mat.SetTextureScale("_BaseMap", new Vector2(1f, 6f));
+                mat.SetColor("_BaseColor", new Color(1f, 0.9f, 0.55f));
+                EditorUtility.SetDirty(mat);
+            }
+            root.GetComponentInChildren<Renderer>().sharedMaterial = mat;
+            // Slippery: the head is 1 m wide and the arms 0.6 m, so a balloon holding the pole has its head against
+            // it. With normal friction the head rubbed its way round (a lap took 4x longer); letting the head pass
+            // through instead let the hose drag it 25 cm into the pole.
+            root.GetComponentInChildren<Collider>().sharedMaterial = PhysMat("GrabPole", 0f, 0f, 0f, PhysicsMaterialCombine.Minimum);
+            var grab = new GameObject("Grab");
+            grab.transform.SetParent(root.transform, false);
+            grab.transform.localPosition = new Vector3(0f, 1f, 0f);
+            var gp = grab.AddComponent<GrabPoint>();
+            gp.kind = GrabKind.Pole;
+            gp.localLength = 2f;
+            gp.localRadius = 0.5f;
+            gp.solidParts = root.GetComponentsInChildren<Collider>();
+            return root;
+        }
+
+        /// <summary>Big light crate (1.4 m): recessed panels inside a chunky frame, a U-handle on every side.</summary>
+        static GameObject BuildGrabBox()
+        {
+            var size = Vector3.one * 1.4f;
+            var root = CrateBody("GrabBox", size, 3f, 0.18f,
+                Mat("Level_CrateWood", new Color(0.95f, 0.7f, 0.35f), 0.3f), Mat("Level_CrateFrame", new Color(0.6f, 0.36f, 0.16f), 0.3f));
+            var rb = root.GetComponent<Rigidbody>();
+            foreach (var d in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+                UHandle(root.transform, Vector3.Scale(d, size * 0.5f) + Vector3.up * 0.05f, d, rb);
+            return root;
+        }
+
+        /// <summary>
+        /// Big heavy crate (2.4 m long) with metal bands and two handles on each long side, for two.
+        /// One balloon delivers ~62 N of pull (its own feet rub off the rest), two ~124 N. 20 kg at 0.45 static
+        /// friction needs 88 N to start (one can't, two can), 0.3 sliding = 59 N to keep going.
+        /// </summary>
+        static GameObject BuildGrabCrate()
+        {
+            var size = new Vector3(2.4f, 1.4f, 1.4f);
+            var metal = Mat("Level_CrateMetal", new Color(0.4f, 0.47f, 0.58f), 0.7f);
+            var root = CrateBody("GrabCrate_Heavy", size, 20f, 0.2f, Mat("Level_CrateDark", new Color(0.36f, 0.3f, 0.42f), 0.3f), metal);
+            root.GetComponent<Collider>().sharedMaterial = PhysMat("Crate", 0.45f, 0.3f, 0f, PhysicsMaterialCombine.Minimum);
+            foreach (float x in new[] { -0.55f, 0.55f })
+                Visual(PrimitiveType.Cube, root.transform, new Vector3(x, 0f, 0f), Quaternion.identity, new Vector3(0.22f, size.y + 0.04f, size.z + 0.04f), metal, "Band");
+            // Handles in PAIRS on the long sides, not one on each end: on opposite ends the two balloons would be
+            // ~4.1 m apart and facing each other, further than the 3.84 m hose reaches. Side by side it trails slack.
+            var rb = root.GetComponent<Rigidbody>();
+            foreach (var d in new[] { Vector3.forward, Vector3.back })
+                foreach (float x in new[] { -0.65f, 0.65f })
+                    UHandle(root.transform, new Vector3(x, 0.05f, d.z * size.z * 0.5f), d, rb);
+            return root;
+        }
+
+        /// <summary>Loose box: one BoxCollider, inner panel block, twelve frame beams along its edges.</summary>
+        static GameObject CrateBody(string name, Vector3 size, float mass, float beam, Material panel, Material frame)
+        {
+            var root = new GameObject(name);
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = mass;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            root.AddComponent<BoxCollider>().size = size;
+            Visual(PrimitiveType.Cube, root.transform, Vector3.zero, Quaternion.identity, size - Vector3.one * 0.1f, panel, "Visual");
+            Vector3 h = size * 0.5f - Vector3.one * (beam * 0.5f);
+            foreach (float a in new[] { -1f, 1f })
+                foreach (float b in new[] { -1f, 1f })
+                {
+                    Visual(PrimitiveType.Cube, root.transform, new Vector3(0f, a * h.y, b * h.z), Quaternion.identity, new Vector3(size.x, beam, beam), frame, "Beam");
+                    Visual(PrimitiveType.Cube, root.transform, new Vector3(a * h.x, 0f, b * h.z), Quaternion.identity, new Vector3(beam, size.y, beam), frame, "Beam");
+                    Visual(PrimitiveType.Cube, root.transform, new Vector3(a * h.x, b * h.y, 0f), Quaternion.identity, new Vector3(beam, beam, size.z), frame, "Beam");
+                }
+            return root;
+        }
+
+        /// <summary>Chunky U-shaped handle sticking out of a face: the bar (0.6 m) is the grab point.</summary>
+        static void UHandle(Transform parent, Vector3 facePoint, Vector3 outDir, Rigidbody rb)
+        {
+            const float stick = 0.24f;
+            var grab = new GameObject("Grab");
+            grab.transform.SetParent(parent, false);
+            grab.transform.localPosition = facePoint + outDir * stick;
+            grab.transform.localRotation = Quaternion.LookRotation(outDir, Vector3.up); // local Z = out, X = along the bar
+            Visual(PrimitiveType.Cylinder, grab.transform, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.14f, 0.3f, 0.14f), GrabMat(), "Bar");
+            foreach (float x in new[] { -0.25f, 0.25f })
+                Visual(PrimitiveType.Cylinder, grab.transform, new Vector3(x, 0f, -stick * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.11f, stick * 0.5f, 0.11f), GrabAccent(), "Arm");
+            var gp = grab.AddComponent<GrabPoint>();
+            gp.kind = GrabKind.Handle;
+            gp.localRadius = 0.07f;
+            gp.body = rb;
+        }
+
         static GameObject BuildSign()
         {
             var root = new GameObject("Sign");
@@ -679,7 +1317,16 @@ namespace MakeMeFloat.EditorTools
         {
             string path = $"{MatDir}/{name}.physicMaterial";
             var pm = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(path);
-            if (pm) return pm;
+            if (pm)
+            {
+                // Keep existing assets in sync with the values here (the builder is the source of truth).
+                if (pm.staticFriction != staticF || pm.dynamicFriction != dynamicF || pm.bounciness != bounce || pm.frictionCombine != frictionCombine)
+                {
+                    pm.staticFriction = staticF; pm.dynamicFriction = dynamicF; pm.bounciness = bounce; pm.frictionCombine = frictionCombine;
+                    EditorUtility.SetDirty(pm);
+                }
+                return pm;
+            }
 
             Directory.CreateDirectory(MatDir);
             pm = new PhysicsMaterial(name)

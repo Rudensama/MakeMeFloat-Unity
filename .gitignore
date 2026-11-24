@@ -117,3 +117,7 @@ InitTestScene*.unity*
 .idea/
 .claude-flow/
 .swarm/
+
+# Tool state folders (not project content)
+.claude-flow/
+.swarm/

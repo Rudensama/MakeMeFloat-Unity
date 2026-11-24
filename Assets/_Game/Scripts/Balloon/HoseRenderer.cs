@@ -52,7 +52,35 @@ namespace MakeMeFloat
         {
             var pts = _tube.Points;
             if (pts == null || pts.Length < 2) return;
+            FollowVisualHead(pts, 0, 1, _tube.a);
+            FollowVisualHead(pts, pts.Length - 1, -1, _tube.b);
             Build(pts);
+        }
+
+        [Tooltip("Rope points over which the hose eases from the head the model shows back onto the simulated rope.")]
+        [Range(1, 10)] public int headBlendPoints = 6;
+
+        BalloonVisualRig _rigA, _rigB;
+
+        /// <summary>
+        /// The model shows the head slightly differently from the physics head (BalloonVisualRig gains). Drawing only:
+        /// move the hose's end onto the visible head and ease the offset out along the next few points.
+        /// (The tube rebuilds its points from the simulation every frame, so this never accumulates.)
+        /// </summary>
+        void FollowVisualHead(Vector3[] pts, int end, int dir, BalloonCharacter c)
+        {
+            if (!c) return;
+            ref BalloonVisualRig rig = ref (dir > 0 ? ref _rigA : ref _rigB);
+            if (!rig) rig = c.GetComponent<BalloonVisualRig>();
+            if (!rig || !rig.isActiveAndEnabled) return;
+            Vector3 off = rig.VisualHeadPoint(_tube.headBackAnchor) - pts[end];
+            if (off.sqrMagnitude < 1e-8f) return;
+            int n = Mathf.Min(headBlendPoints, pts.Length / 2);
+            for (int k = 0; k < n; k++)
+            {
+                float w = 1f - k / (float)n;
+                pts[end + dir * k] += off * (w * w * (3f - 2f * w));
+            }
         }
 
         void Build(Vector3[] pts)

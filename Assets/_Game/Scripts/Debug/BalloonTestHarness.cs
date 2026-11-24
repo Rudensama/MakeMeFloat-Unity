@@ -18,9 +18,9 @@ namespace MakeMeFloat
         static readonly Key[] StationKeys =
         {
             Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
-            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals, Key.Backquote,
+            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals, Key.Backquote, Key.LeftBracket,
         };
-        static readonly string[] StationKeyLabels = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "`" };
+        static readonly string[] StationKeyLabels = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "`", "[" };
 
         int _current = -1;
         GUIStyle _style;
