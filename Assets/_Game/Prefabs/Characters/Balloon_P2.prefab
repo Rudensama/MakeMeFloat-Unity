@@ -3819,6 +3819,7 @@ GameObject:
   - component: {fileID: 7765812460569322367}
   - component: {fileID: 7584847377819674539}
   - component: {fileID: 844164794597516779}
+  - component: {fileID: 3641631517403890557}
   m_Layer: 0
   m_Name: Balloon_P2
   m_TagString: Untagged
@@ -4310,7 +4311,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonFace
   character: {fileID: 1179883997636741804}
   head: {fileID: 2780069807600559235}
+  floatShape: 0
   balloonAmount: 1
+  keepHeadSize: 1
   squashMinSpeed: 2.5
   squashFullSpeed: 9
   squashRecover: 0.28
@@ -4320,9 +4323,18 @@ MonoBehaviour:
   boredAfter: 8
   expressionIn: 0.08
   expressionOut: 0.22
+  restLid: 0.45
+  alertLid: 0.12
   blinkInterval: {x: 2.2, y: 5.5}
   blinkDuration: 0.14
-  lookAtPartner: 0.8
+  lookRange: 0.45
+  aheadHold: {x: 1.2, y: 3.5}
+  partnerGlance: 0.3
+  randomGlance: 0.3
+  perkChance: 0.25
+  saccadeTime: 0.03
+  microSaccade: 0.05
+  blinkOnShift: 0.35
 --- !u!114 &7584847377819674539
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4360,16 +4372,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonSkin
   character: {fileID: 1179883997636741804}
   head: {fileID: 2780069807600559235}
-  ease: 0.04
-  release: 0.025
-  popKick: 2.5
-  popFrequency: 7
-  popDamping: 0.3
-  facing: 0.5
-  overhead: 0.5
-  ignoreThinThings: 1
-  contactGap: 0.01
-  fullAt: 0.35
+--- !u!114 &3641631517403890557
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5611917145119802390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d8b00bceaf718940a1888ed96494f1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonBreathing
+  character: {fileID: 1179883997636741804}
+  body: {fileID: 2839255489433635471}
+  bellyShape: Belly
+  rate: {x: 0.3, y: 0.9}
+  bellyDepth: 0.015
+  headLift: 0.008
+  effortDepth: 1.7
+  effortBuild: 3
+  effortRecover: 4
+  inhaleShare: 0.4
 --- !u!1 &6531504824791830549
 GameObject:
   m_ObjectHideFlags: 0
@@ -5144,6 +5168,11 @@ Transform:
 --- !u!137 &2780069807600559235 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: -2703209341463974525, guid: 35bc49416b9c5ab45bd54bfacf1a4977, type: 3}
+  m_PrefabInstance: {fileID: 9000601839973189888}
+  m_PrefabAsset: {fileID: 0}
+--- !u!137 &2839255489433635471 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -2625738784614825073, guid: 35bc49416b9c5ab45bd54bfacf1a4977, type: 3}
   m_PrefabInstance: {fileID: 9000601839973189888}
   m_PrefabAsset: {fileID: 0}
 --- !u!4 &2974789240481241774 stripped

@@ -300,6 +300,11 @@ namespace MakeMeFloat.EditorTools
             face.character = c;
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (smr.name.EndsWith("_Head")) face.head = smr;
+            // Breathing: belly swell + small head rise, faster after running.
+            var breath = root.AddComponent<BalloonBreathing>();
+            breath.character = c;
+            foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (smr.name.EndsWith("_Body")) breath.body = smr;
             // Skin: tells the balloon shader how full of air the head is (paler when inflated).
             var skinFx = root.AddComponent<BalloonSkin>();
             skinFx.character = c;

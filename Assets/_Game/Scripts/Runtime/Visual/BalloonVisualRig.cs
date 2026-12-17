@@ -36,6 +36,9 @@ namespace MakeMeFloat
         [Tooltip("Time (s) for the head to fall behind on a start and to catch up on a stop.")]
         public float headTrailTime = 0.15f;
 
+        /// <summary>Extra head height (m) along the body's up, set each frame by BalloonBreathing.</summary>
+        [System.NonSerialized] public float breathLift;
+
         Vector3 _modelPos, _headPos;
         Quaternion _modelRot, _headRot;
         Vector3 _headBoneScale;
@@ -82,6 +85,7 @@ namespace MakeMeFloat
             Quaternion inv = Quaternion.Inverse(bodyRot);
             Vector3 d = inv * (headPos - bodyPos) - _restHeadPos;
             d.x *= headSwayGain; d.z *= headSwayGain;
+            d.y += breathLift;
             pos = bodyPos + bodyRot * (_restHeadPos + d);
 
             // Head rotation relative to its rest pose on the body, split into turn (about the body's up) and lean.

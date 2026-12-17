@@ -11,7 +11,7 @@ Assets/_Game/Scripts/
     Character/        hub + movement modules
     Abilities/        BalloonInflation (float partner), BalloonGrab
     Pair/             BalloonTube (rope), HoseRenderer, PairRespawn
-    Visual/           rig, ragdoll limbs, gait, face, skin, dust, ground marker
+    Visual/           rig, ragdoll limbs, gait, face, breathing, skin, dust, ground marker
     Input/            LocalBalloonInput (keyboard + gamepads)
     Camera/           CoopCameraRig
     Level/            GrabPoint, MovingPlatform, LevelSettings
