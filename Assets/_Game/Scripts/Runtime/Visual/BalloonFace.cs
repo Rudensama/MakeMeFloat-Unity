@@ -52,8 +52,10 @@ namespace MakeMeFloat
         [Header("Expressions")]
         [Tooltip("Falling further than this (m) looks scared. Above a full jump (2.15 m), so normal jumps don't trigger it.")]
         public float scaredFallDistance = 2.6f;
-        [Tooltip("Standing still this long (s) looks glum / bored.")]
-        public float boredAfter = 8f;
+        [Tooltip("Standing still this long (s) looks bored (Poe only: Gus has no bored shape).")]
+        public float boredAfter = 12f;
+        [Tooltip("How strong the bored face gets from standing around (0-1). Being dragged along always shows it fully.")]
+        [Range(0f, 1f)] public float boredStrength = 0.5f;
         [Tooltip("Time (s) an expression takes to come on.")]
         public float expressionIn = 0.08f;
         [Tooltip("Time (s) an expression takes to fade.")]
@@ -299,7 +301,7 @@ namespace MakeMeFloat
             else if (glum) mood = Slot.Glum;
 
             for (int s = (int)Slot.Scared; s <= (int)Slot.Glum; s++) _target[s] = 0f;
-            if (mood != Slot.Count) _target[(int)mood] = 1f;
+            if (mood != Slot.Count) _target[(int)mood] = mood == Slot.Glum && !towed ? boredStrength : 1f;
             if (mood == Slot.Scared) _target[(int)Slot.ScaredBrow] = 1f;
             _target[(int)Slot.Balloon] = balloon;
             _target[(int)Slot.Squash] = squash;

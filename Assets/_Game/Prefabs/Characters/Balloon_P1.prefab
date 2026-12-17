@@ -3731,7 +3731,8 @@ MonoBehaviour:
   pressStart: 0.05
   pressFull: 0.2
   scaredFallDistance: 2.6
-  boredAfter: 8
+  boredAfter: 12
+  boredStrength: 0.5
   expressionIn: 0.08
   expressionOut: 0.22
   restLid: 0.45

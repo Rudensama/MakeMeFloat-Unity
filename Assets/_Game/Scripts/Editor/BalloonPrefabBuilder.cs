@@ -300,6 +300,8 @@ namespace MakeMeFloat.EditorTools
             face.character = c;
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (smr.name.EndsWith("_Head")) face.head = smr;
+            // Poe's lids come down further at the same weight: a lighter resting lid, or Poe reads gloomy.
+            if (face.head && face.head.name.StartsWith("Poe")) face.restLid = 0.25f;
             // Breathing: belly swell + small head rise, faster after running.
             var breath = root.AddComponent<BalloonBreathing>();
             breath.character = c;
