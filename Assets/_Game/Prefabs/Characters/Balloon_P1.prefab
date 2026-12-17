@@ -3214,13 +3214,22 @@ GameObject:
   m_Component:
   - component: {fileID: 8551349280491520863}
   - component: {fileID: 7833806566831293356}
+  - component: {fileID: 3595119599578309470}
+  - component: {fileID: 2623979568169185740}
+  - component: {fileID: 5213998596979104305}
+  - component: {fileID: 8993178339431752971}
+  - component: {fileID: 3836880500199696900}
+  - component: {fileID: 1298755769078861907}
+  - component: {fileID: 5354444564286911055}
   - component: {fileID: 2474104593039856042}
   - component: {fileID: 792875838971361776}
   - component: {fileID: 1422652291089275738}
+  - component: {fileID: 5013107315322176101}
   - component: {fileID: 5687448337981289781}
   - component: {fileID: 7153276268413155359}
   - component: {fileID: 6022862142884715254}
   - component: {fileID: 3231157541624634677}
+  - component: {fileID: 5009089832549454120}
   m_Layer: 0
   m_Name: Balloon_P1
   m_TagString: Untagged
@@ -3261,59 +3270,142 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 967ac069e99f33c47bb6b33cbce11585, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonCharacter
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonCharacter
   body: {fileID: 7295272354024160612}
   head: {fileID: 3198978249897952679}
   bodyCollider: {fileID: 5008914165327227605}
   neck: {fileID: 8472766773695959061}
-  inflation: {fileID: 2474104593039856042}
-  airborneMaterial: {fileID: 13400000, guid: 66f67a7fdb12fdb41b0d9962f7b9bc8a, type: 2}
   partner: {fileID: 0}
   tube: {fileID: 0}
   viewReference: {fileID: 0}
-  gravityScale: 3.2
-  fallGravityMultiplier: 1.5
-  maxFallSpeed: 8
-  airDamping: 0
-  headAirDamping: 0.3
-  moveSpeed: 6.8
-  groundAccel: 55
-  airAccel: 30
-  floatAccel: 20
-  jumpHeight: 2.15
-  jumpRopeCompensation: 1
-  jumpIgnoresRopeWeight: 1
-  jumpRopeAssistMax: 200
-  jumpIgnoresRopeSideDrag: 1
-  sideDragSlackStretch: 1.05
-  sideDragTautStretch: 1.15
-  coyoteTime: 0.12
-  jumpBufferTime: 0.15
-  jumpGroundLockout: 0.15
-  jumpCutGravityMultiplier: 1.5
-  towSpeedMultiplier: 0.75
-  towForceThreshold: 10
-  idleGripAccel: 9
-  idleTurnDamping: 3
-  idleFacingStrength: 30
-  hangingSwingDamping: 2.5
-  hangingForceThreshold: 30
-  turnStrength: 150
-  turnDamping: 16
-  bodyYawInertiaScale: 10
-  braceMoveMultiplier: 0.2
-  braceSpring: 140
-  braceDamping: 18
-  braceMaxAccel: 45
+--- !u!114 &3595119599578309470
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8c75e8a729f457ab27eefd0af78f455, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonGroundSensor
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
   groundCheckExtra: 0.15
   maxGroundAngle: 55
+  coyoteTime: 0.12
+  airborneMaterial: {fileID: 13400000, guid: 66f67a7fdb12fdb41b0d9962f7b9bc8a, type: 2}
+--- !u!114 &2623979568169185740
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3f55dc37f0243d2922c26190ee4413c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonGravity
+  gravityScale: 3.2
+  fallGravityMultiplier: 1.5
+  maxFallSpeed: 8
+  airDamping: 0
+  headAirDamping: 0.3
+--- !u!114 &5213998596979104305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01c084993e574c20a6791ba57336491b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonJump
+  jumpHeight: 2.15
+  jumpRopeCompensation: 1
+  jumpBufferTime: 0.15
+  jumpGroundLockout: 0.15
+  jumpCutGravityMultiplier: 1.5
+  jumpIgnoresRopeWeight: 1
+  jumpRopeAssistMax: 200
+  jumpIgnoresRopeSideDrag: 1
+  sideDragSlackStretch: 1.05
+  sideDragTautStretch: 1.15
+--- !u!114 &8993178339431752971
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 549c89c5fd9444a9ad341e789382356a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonObstacles
   wallCheckDistance: 0.1
   maxStepHeight: 0.35
   stepCheckDistance: 0.3
   stepClearance: 0.04
+--- !u!114 &3836880500199696900
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d7484066bc44a29a999c30b5e710779, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonLocomotion
+  moveSpeed: 6.8
+  groundAccel: 55
+  airAccel: 30
+  floatAccel: 20
+  towSpeedMultiplier: 0.75
+  towForceThreshold: 10
+  idleGripAccel: 9
+  hangingSwingDamping: 2.5
+  hangingForceThreshold: 30
+--- !u!114 &1298755769078861907
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7886b734cade4962b2aed9dd23f211bf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonFacing
+  turnStrength: 150
+  turnDamping: 16
+  bodyYawInertiaScale: 10
+  idleFacingStrength: 30
+  idleTurnDamping: 3
+--- !u!114 &5354444564286911055
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17f963a8d375416f9b462ad911a29234, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonBrace
+  braceMoveMultiplier: 0.2
+  braceSpring: 140
+  braceDamping: 18
+  braceMaxAccel: 45
 --- !u!114 &2474104593039856042
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3325,7 +3417,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2fbe85fa0cf2ca441b8b92f0b37e66ff, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonInflation
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonInflation
   aboveJumpMargin: 1.05
   maxRiseDistance: 11
   maxRiseSpeed: 10
@@ -3438,7 +3530,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: da23adca09ef95d4c9a34a79762953fb, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.LocalBalloonInput
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.LocalBalloonInput
   playerIndex: 0
   singlePadPlayer: 1
 --- !u!114 &1422652291089275738
@@ -3452,7 +3544,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d98898e54a76ea34c84d77ad4aa829a6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonVisualRig
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonVisualRig
   character: {fileID: 7833806566831293356}
   model: {fileID: 543524723253194237}
   headBone: {fileID: 8921469880869232878}
@@ -3461,6 +3553,28 @@ MonoBehaviour:
   headTrail: 0.2
   headTrailLean: 8
   headTrailTime: 0.15
+--- !u!114 &5013107315322176101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d324d81cc2546b2b4eca69d1597bfe1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonGait
+  stepLength: 1
+  hipFollow: 0.5
+  maxHipDrop: 0.15
+  strideLift: 0.16
+  swingFlick: 45
+  legSplay: 12
+  splayReach: 0.03
+  footPeakScale: 0.45
+  footWidthBoost: 1.3
+  airLegTrail: 25
 --- !u!114 &5687448337981289781
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3472,8 +3586,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8baea26fe64c06e49b46ad9d91251a17, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonRagdoll
-  character: {fileID: 7833806566831293356}
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonRagdoll
   limbs:
   - name: UpperArm.L
     role: 0
@@ -3558,26 +3671,12 @@ MonoBehaviour:
   torsoBlocker: {fileID: 1723670480951051123}
   bodyBone: {fileID: 4272955732647365137}
   headBone: {fileID: 1010459137571096511}
-  fingers: []
-  stepLength: 1
-  hipFollow: 0.5
-  maxHipDrop: 0.15
-  strideLift: 0.16
-  swingFlick: 45
   legSwing: 100
-  legSplay: 12
-  splayReach: 0.03
-  footPeakScale: 0.45
-  footWidthBoost: 1.3
   armSwing: 0.4
   airArmRaise: 50
   armRestDrop: 55
-  airLegTrail: 25
   linearFrequency: 9
   linearDampingRatio: 0.5
-  fingerFrequency: 5
-  fingerDampingRatio: 0.3
-  fingerMaxAngle: 28
   knotFlapStrength: 24
   knotFlapFrequency: 6
   knotFlapMaxSpeed: 9
@@ -3597,8 +3696,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3ac479526ed24754584b72120d89e603, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonGrab
-  character: {fileID: 7833806566831293356}
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonGrab
   anchor: {fileID: 8055662013409825915}
   staticJoint: {fileID: 7821544131200360938}
   objectJoint: {fileID: 1722958374844037823}
@@ -3620,7 +3718,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 91d9ec9aefd08ac439a69e32dc3013c1, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonFace
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonFace
   character: {fileID: 7833806566831293356}
   head: {fileID: 6205197055928665006}
   balloonAmount: 1
@@ -3647,9 +3745,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2130c0387acbff947a6bb87eb85e900f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonFootDust
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonFootDust
   character: {fileID: 7833806566831293356}
-  ragdoll: {fileID: 5687448337981289781}
   dust: {fileID: 4719621506575577783}
   stepPuffs: 3
   minRun: 0.25
@@ -3660,6 +3757,30 @@ MonoBehaviour:
   landPuffs: 9
   landMinSpeed: 3
   ringSpeed: 2.4
+--- !u!114 &5009089832549454120
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96a1d984d393395448b3632e13bf8f19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonSkin
+  character: {fileID: 7833806566831293356}
+  head: {fileID: 6205197055928665006}
+  ease: 0.04
+  release: 0.025
+  popKick: 2.5
+  popFrequency: 7
+  popDamping: 0.3
+  facing: 0.5
+  overhead: 0.5
+  ignoreThinThings: 1
+  contactGap: 0.01
+  fullAt: 0.35
 --- !u!1 &3782208202408139095
 GameObject:
   m_ObjectHideFlags: 0
@@ -3762,7 +3883,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8c8c0e6b3a5bb104eaa0178b5c6753eb, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.GroundMarker
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.GroundMarker
   character: {fileID: 7833806566831293356}
   mask:
     serializedVersion: 2

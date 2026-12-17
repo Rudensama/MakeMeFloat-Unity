@@ -46,7 +46,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a49d98dbe0ea0ea4daf0d6ed9e51c719, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.GrabPoint
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.GrabPoint
   kind: 0
   localLength: 0
   localRadius: 0.07
@@ -729,7 +729,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a49d98dbe0ea0ea4daf0d6ed9e51c719, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.GrabPoint
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.GrabPoint
   kind: 0
   localLength: 0
   localRadius: 0.07
@@ -1960,7 +1960,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a49d98dbe0ea0ea4daf0d6ed9e51c719, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.GrabPoint
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.GrabPoint
   kind: 0
   localLength: 0
   localRadius: 0.07
@@ -2193,7 +2193,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a49d98dbe0ea0ea4daf0d6ed9e51c719, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.GrabPoint
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.GrabPoint
   kind: 0
   localLength: 0
   localRadius: 0.07

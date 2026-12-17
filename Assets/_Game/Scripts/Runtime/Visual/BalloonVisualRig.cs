@@ -40,7 +40,13 @@ namespace MakeMeFloat
         Quaternion _modelRot, _headRot;
         Vector3 _headBoneScale;
         float _headRestScale = 1f;
+        BalloonFace _face;
         bool _ready;
+
+        /// <summary>Head bone scale now relative to rest: the physics head's size change, less whatever the
+        /// float blendshape already adds (so the puffed model stays the size of the physics head).</summary>
+        public float HeadBoneFactor =>
+            character.head.transform.localScale.x / _headRestScale / (_face ? Mathf.Max(0.01f, _face.HeadShapeGrowth) : 1f);
         Vector3 _restHeadPos;                              // physics head in the body's frame, at rest
         Quaternion _restHeadRot = Quaternion.identity;
         Vector3 _trail;                                    // world, horizontal: where the dragged head sits now
@@ -51,7 +57,7 @@ namespace MakeMeFloat
         {
             if (!_ready) return;
             Vector3 v = character.body.linearVelocity - character.GroundVelocity; v.y = 0f;
-            float run = Mathf.Clamp01(v.magnitude / Mathf.Max(0.1f, character.moveSpeed));
+            float run = Mathf.Clamp01(v.magnitude / Mathf.Max(0.1f, character.MoveSpeed));
             Vector3 target = -character.MoveIntent * (run * headTrail);
             _trail = Vector3.Lerp(_trail, target, 1f - Mathf.Exp(-Time.fixedDeltaTime / Mathf.Max(0.01f, headTrailTime)));
         }
@@ -99,6 +105,7 @@ namespace MakeMeFloat
         {
             if (!character) character = GetComponent<BalloonCharacter>();
             if (!character || !model) return;
+            _face = GetComponent<BalloonFace>();
             Transform body = character.body.transform, head = character.head.transform;
             // Rest offsets (prefab layout: model standing on the feet, head bone at the head centre).
             _modelPos = body.InverseTransformPoint(model.position);
@@ -128,7 +135,7 @@ namespace MakeMeFloat
             if (headBone)
             {
                 headBone.SetPositionAndRotation(hp + hr * Vector3.Scale(_headPos, head.localScale), hr * _headRot);
-                headBone.localScale = _headBoneScale * (head.localScale.x / _headRestScale);
+                headBone.localScale = _headBoneScale * HeadBoneFactor;
             }
         }
     }

@@ -94,7 +94,7 @@ namespace MakeMeFloat
             Vector3 focus = (min + max) * 0.5f + lookOffset;
             float spread = (max - min).magnitude;
 
-            bool side = LevelSettings.Current && LevelSettings.Current.viewMode == ViewMode.SideOn;
+            bool side = LevelSettings.IsSideOn;
             float pitch = side ? sidePitch : highPitch;
             float yaw = side ? 0f : highYaw;
             float dist = (side ? sideDistance : highDistance) + spread * distancePerMeterApart;

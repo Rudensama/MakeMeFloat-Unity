@@ -1720,7 +1720,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f4b757a57fbb9248a3d441e6b40b1b1, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.PairRespawn
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.PairRespawn
   characters:
   - {fileID: 1824532584773244086}
   - {fileID: 5505355853620539519}
@@ -4130,7 +4130,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 03680f69395600a44bbaa61a8f793a92, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonTube
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonTube
   a: {fileID: 1824532584773244086}
   b: {fileID: 5505355853620539519}
   segments:
@@ -4236,7 +4236,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: db5f94df8959f0549b424f993cdec9ac, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.HoseRenderer
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.HoseRenderer
   diameter: 0.16
   radialSegments: 12
   subdivisions: 3
@@ -4869,7 +4869,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 967ac069e99f33c47bb6b33cbce11585, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonCharacter
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonCharacter
 --- !u!4 &6232358146913611916 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 739981713839032927, guid: e390ced21da7a0845bce06060aabc39f, type: 3}
@@ -4952,7 +4952,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 967ac069e99f33c47bb6b33cbce11585, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonCharacter
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonCharacter
 --- !u!54 &6449228255672963773 stripped
 Rigidbody:
   m_CorrespondingSourceObject: {fileID: 3198978249897952679, guid: 9c81077d5f114e841a2e49a6c617ecc3, type: 3}

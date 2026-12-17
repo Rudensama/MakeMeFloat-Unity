@@ -12,6 +12,8 @@ namespace MakeMeFloat
     public class LevelSettings : MonoBehaviour
     {
         public static LevelSettings Current { get; private set; }
+        /// <summary>The current level is side-on (input is left / right only).</summary>
+        public static bool IsSideOn => Current && Current.viewMode == ViewMode.SideOn;
 
         public ViewMode viewMode = ViewMode.HighAngle;
         [Tooltip("Side-on only: the depth all balloons are locked to.")]

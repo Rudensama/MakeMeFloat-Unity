@@ -68,37 +68,45 @@ namespace MakeMeFloat
             {
                 sb.AppendLine();
                 foreach (var c in pair.characters)
-                {
-                    if (!c) continue;
-                    var inf = c.inflation;
-                    sb.AppendLine($"<b>{c.name}</b>  {(c.IsGrounded ? "grounded" : "air")}" +
-                                  $"{(c.IsBracing ? "  BRACE" : "")}  {(inf ? inf.State.ToString() : "-")}" +
-                                  $"  air {(inf ? inf.Inflate01 : 0f):0.00}/lent {(inf ? inf.Lent01 : 0f):0.00}" +
-                                  $"  v {c.body.linearVelocity.magnitude:0.0}" +
-                                  $"  feet {c.FeetY:0.00} (ground {c.LastGroundY:0.00})" +
-                                  (inf && inf.State == InflationState.Inflating ? $"  float→{inf.TargetFeetY:0.00}" : "") +
-                                  (inf ? $"  lastPeak {inf.LastPeakFeetY:0.00}" : "") +
-                                  (c.TowFactor < 0.99f ? $"  HAULING {c.TowFactor:0.00}" : "") +
-                                  (c.IsBeingTowed ? "  TOWED" : "") +
-                                  (c.IsHanging ? "  HANGING" : "") +
-                                  (inf && inf.HeadFitLimited ? "  SQUEEZED" : "") +
-                                  (c.IsPushing ? "  PUSHING" : "") +
-                                  (c.IsBeingPushed ? "  PUSHED" : "") +
-                                  (c.IsTouchingWall ? "  WALL" : "") +
-                                  (c.IsStepping ? "  STEP" : "") +
-                                  (!c.IsGrounded && c.CanJump ? "  COYOTE" : ""));
-                }
+                    if (c) sb.AppendLine(Status(c));
                 if (tube) sb.AppendLine($"Tube tension {tube.Tension01:0.00}  stretch {(tube.StretchRatio - 1f) * 100f:0}%  ({tube.PathLength:0.00} / {tube.maxLength:0.00} m)");
             }
 
             sb.AppendLine();
-            sb.AppendLine("P1 WASD / Space jump / V float partner / LShift brace");
-            sb.AppendLine("P2 Arrows / RCtrl jump / I float partner / RShift brace");
-            sb.Append("Pad Stick / A jump / X,RB float partner / LT,LB brace");
+            sb.AppendLine("P1 WASD / Space jump / V float partner / LShift brace / B grab");
+            sb.AppendLine("P2 Arrows / RCtrl jump / I float partner / RShift brace / O grab");
+            sb.Append("Pad Stick / A jump / X,RB float partner / LT,LB brace / RT,B grab");
 
             var content = new GUIContent(sb.ToString());
             Vector2 size = _style.CalcSize(content);
             GUI.Box(new Rect(10, 10, size.x + 10, size.y + 6), content, _style);
+        }
+
+        static string Status(BalloonCharacter c)
+        {
+            var inf = c.Inflation;
+            var loco = c.Locomotion;
+            var obst = c.GetComponent<BalloonObstacles>();
+            var ground = c.Ground;
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"<b>{c.name}</b>  {(c.IsGrounded ? "grounded" : "air")}");
+            if (c.Brace && c.Brace.IsBracing) sb.Append("  BRACE");
+            sb.Append($"  {(inf ? inf.State.ToString() : "-")}");
+            sb.Append($"  air {(inf ? inf.Inflate01 : 0f):0.00}/lent {(inf ? inf.Lent01 : 0f):0.00}");
+            sb.Append($"  v {c.body.linearVelocity.magnitude:0.0}");
+            sb.Append($"  feet {c.FeetY:0.00} (ground {(ground ? ground.LastGroundY : 0f):0.00})");
+            if (inf && inf.State == InflationState.Inflating) sb.Append($"  float→{inf.TargetFeetY:0.00}");
+            if (inf) sb.Append($"  lastPeak {inf.LastPeakFeetY:0.00}");
+            if (loco && loco.TowFactor < 0.99f) sb.Append($"  HAULING {loco.TowFactor:0.00}");
+            if (loco && loco.IsBeingTowed) sb.Append("  TOWED");
+            if (loco && loco.IsHanging) sb.Append("  HANGING");
+            if (inf && inf.HeadFitLimited) sb.Append("  SQUEEZED");
+            if (loco && loco.IsPushing) sb.Append("  PUSHING");
+            if (loco && loco.IsBeingPushed) sb.Append("  PUSHED");
+            if (obst && obst.IsTouchingWall) sb.Append("  WALL");
+            if (obst && obst.IsStepping) sb.Append("  STEP");
+            if (!c.IsGrounded && ground && ground.HasCoyote) sb.Append("  COYOTE");
+            return sb.ToString();
         }
     }
 }

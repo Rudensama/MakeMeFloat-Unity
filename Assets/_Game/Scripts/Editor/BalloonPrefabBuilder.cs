@@ -210,6 +210,7 @@ namespace MakeMeFloat.EditorTools
         static Material CharacterSkin(string name, Color tint)
         {
             var mat = Mat($"M_{name}_Skin", tint, 0.6f);
+            UseBalloonShader(mat, false);
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/Textures/T_{name}_BaseColor.png");
             if (tex && mat.GetTexture("_BaseMap") != tex)
             {
@@ -220,9 +221,30 @@ namespace MakeMeFloat.EditorTools
             return mat;
         }
 
+        /// <summary>
+        /// Puts a character material on the balloon shader (glossy rubber look).
+        /// Eyes use it too, as plain glossy black. Safe to call again.
+        /// </summary>
+        public static void UseBalloonShader(Material mat, bool eye)
+        {
+            var shader = Shader.Find("MakeMeFloat/Balloon");
+            if (!shader || !mat) return;
+            Color baseColor = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
+            Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
+            if (mat.shader != shader) mat.shader = shader;
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetTexture("_BaseMap", baseMap);
+            mat.SetFloat("_Smoothness", eye ? 0.92f : 0.82f);
+            mat.SetFloat("_RimStrength", eye ? 0f : 0.35f);
+            mat.SetFloat("_Translucency", eye ? 0f : 0.3f);
+            mat.SetFloat("_StretchTint", eye ? 0f : 0.45f);
+            EditorUtility.SetDirty(mat);
+        }
+
         static Material EyeMaterial()
         {
             var mat = Mat("M_Balloon_Eye", new Color(0.08f, 0.08f, 0.1f), 0.9f);
+            UseBalloonShader(mat, true);
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/Textures/T_Balloon_Eye.png");
             if (tex && mat.GetTexture("_BaseMap") != tex)
             {
@@ -278,6 +300,11 @@ namespace MakeMeFloat.EditorTools
             face.character = c;
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (smr.name.EndsWith("_Head")) face.head = smr;
+            // Skin: tells the balloon shader how full of air the head is (paler when inflated).
+            var skinFx = root.AddComponent<BalloonSkin>();
+            skinFx.character = c;
+            skinFx.head = face.head;
+            root.AddComponent<BalloonGait>(); // walk cycle for the legs, arm swing and foot dust
             BuildRagdoll(root, c, model.transform);
             return true;
         }
@@ -341,7 +368,7 @@ namespace MakeMeFloat.EditorTools
 
         static void BuildRagdoll(GameObject root, BalloonCharacter c, Transform model)
         {
-            int layer = LayerMask.NameToLayer("BalloonLimb");
+            int layer = BalloonLayers.Limb;
             var specs = new System.Collections.Generic.List<LimbSpec>();
             foreach (var (s, sign) in new[] { ("L", -1), ("R", 1) })
             {
@@ -383,7 +410,6 @@ namespace MakeMeFloat.EditorTools
             var container = new GameObject("Ragdoll").transform;
             container.SetParent(root.transform, false);
             var ragdoll = root.AddComponent<BalloonRagdoll>();
-            ragdoll.character = c;
 
             // The model is VISUAL ONLY. Like a physics asset with kinematic torso/head bodies: KINEMATIC rigidbodies
             // in the pose of the model's Body and Head bones (BalloonRagdoll moves them onto the capsule / sphere
@@ -410,7 +436,7 @@ namespace MakeMeFloat.EditorTools
             // Torso blocker: fitted to the visible torso, inside the body capsule, on the kinematic Body proxy (not
             // the gameplay body), so arms bumping it can't push the character. Only arms collide with it.
             var blockerGo = new GameObject("TorsoBlocker");
-            blockerGo.layer = BalloonRagdoll.BlockerLayer; // never seen by the movement probes (see BalloonRagdoll.Awake)
+            blockerGo.layer = BalloonLayers.Blocker; // never seen by the movement probes (see BalloonLayers)
             blockerGo.transform.SetPositionAndRotation(c.body.position, c.body.rotation); // fit in the body's frame...
             blockerGo.transform.SetParent(ragdoll.bodyBone.transform, true);              // ...but ride on the bone
             var fit = FitCapsule(blockerGo, blockerGo.transform, model, new[] { "Body" }, 1f);
@@ -442,7 +468,7 @@ namespace MakeMeFloat.EditorTools
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
                 rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 // Arm/hand chains get extra solver work so the wrist limit holds while the arm pumps.
-                bool armChain = sp.role == LimbRole.Arm || sp.role == LimbRole.Hand;
+                bool armChain = sp.role == LimbRole.Arm;
                 rb.solverIterations = armChain ? 24 : 12;
                 rb.solverVelocityIterations = armChain ? 8 : 4;
                 rb.maxAngularVelocity = 40f;
@@ -489,7 +515,7 @@ namespace MakeMeFloat.EditorTools
                 // Knots: small, sprung positional play (squash & stretch at the joint), hard limited.
                 // Arms: plain ball joints (position LOCKED). The sliding play on these light, off-centre bodies
                 // turned fast body turns (12 rad/s yaw) into 2000+ rad/s blow-ups that tore the arms off.
-                bool armJoint = sp.role == LimbRole.Arm || sp.role == LimbRole.Forearm || sp.role == LimbRole.Hand;
+                bool armJoint = sp.role == LimbRole.Arm || sp.role == LimbRole.Forearm;
                 j.xMotion = j.yMotion = j.zMotion = armJoint ? ConfigurableJointMotion.Locked : ConfigurableJointMotion.Limited;
                 j.linearLimit = new SoftJointLimit { limit = sp.linearLimit, contactDistance = 0.01f };
                 // Rotation: knots keep their limits (they're tuned); arms, hands and feet swing freely,
@@ -522,15 +548,6 @@ namespace MakeMeFloat.EditorTools
                     airDrag = sp.role switch { LimbRole.Arm => 2.5f, LimbRole.Forearm => 3.5f, LimbRole.Knot => 6f, _ => 0.05f } });
             }
 
-            // Fingers: code-driven jiggle, parents before children.
-            var fingers = new System.Collections.Generic.List<Transform>();
-            foreach (var s in new[] { "L", "R" })
-                foreach (var n in new[] { "Index_01", "Index_02", "Middle_01", "Middle_02", "Thumb" })
-                {
-                    var f = FindBone(model, $"{n}.{s}");
-                    if (f) fingers.Add(f);
-                }
-            ragdoll.fingers = fingers.ToArray();
         }
 
         static GameObject BuildPair()
@@ -772,14 +789,20 @@ namespace MakeMeFloat.EditorTools
             neck.enableCollision = false;
             neck.enablePreprocessing = false;
 
-            // Logic
+            // Logic: the hub + one component per feature (see README, "Character").
             var c = root.AddComponent<BalloonCharacter>();
             c.body = body;
-            c.airborneMaterial = PhysMat("Balloon_Airborne", 0f, 0f, 0f, PhysicsMaterialCombine.Minimum);
             c.head = head;
             c.bodyCollider = cap;
             c.neck = neck;
-            c.inflation = root.AddComponent<BalloonInflation>();
+            root.AddComponent<BalloonGroundSensor>().airborneMaterial = PhysMat("Balloon_Airborne", 0f, 0f, 0f, PhysicsMaterialCombine.Minimum);
+            root.AddComponent<BalloonGravity>();
+            root.AddComponent<BalloonJump>();
+            root.AddComponent<BalloonObstacles>();
+            root.AddComponent<BalloonLocomotion>();
+            root.AddComponent<BalloonFacing>();
+            root.AddComponent<BalloonBrace>();
+            root.AddComponent<BalloonInflation>();
             root.AddComponent<LocalBalloonInput>().playerIndex = playerIndex;
 
             // Landing marker: ring + arrow on the ground below, arrow = body facing.
@@ -864,7 +887,6 @@ namespace MakeMeFloat.EditorTools
             var fx = root.GetComponent<BalloonFootDust>();
             if (!fx) fx = root.AddComponent<BalloonFootDust>();
             fx.character = c;
-            fx.ragdoll = root.GetComponent<BalloonRagdoll>();
             fx.dust = ps;
             return fx;
         }
@@ -1041,7 +1063,6 @@ namespace MakeMeFloat.EditorTools
             oj.enablePreprocessing = false;
 
             var g = root.AddComponent<BalloonGrab>();
-            g.character = c;
             g.anchor = arb;
             g.staticJoint = sj;
             g.objectJoint = oj;

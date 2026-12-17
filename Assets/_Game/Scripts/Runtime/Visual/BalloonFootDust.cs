@@ -7,12 +7,10 @@ namespace MakeMeFloat
     /// when jumping off and a bigger one on landing. Look only. The particle system is a child of the
     /// character prefab (built by BalloonPrefabBuilder); this script only tells it where to emit.
     /// </summary>
-    [DefaultExecutionOrder(70)] // after the ragdoll has advanced the gait
+    [DefaultExecutionOrder(70)] // after BalloonGait (55) has advanced the walk cycle
     public class BalloonFootDust : MonoBehaviour
     {
         public BalloonCharacter character;
-        [Tooltip("Gives the foot-plant timing. Without it puffs are spaced by distance walked.")]
-        public BalloonRagdoll ragdoll;
         public ParticleSystem dust;
 
         [Header("Walking")]
@@ -35,6 +33,7 @@ namespace MakeMeFloat
         [Tooltip("How fast ring puffs spread outward (m/s).")]
         public float ringSpeed = 2.4f;
 
+        BalloonGait _gait; // foot-plant timing; without it puffs are spaced by distance walked
         int _lastStep;
         int _lastJumpCount;
         float _airTime, _fallSpeed, _walked;
@@ -42,12 +41,12 @@ namespace MakeMeFloat
         void Awake()
         {
             if (!character) character = GetComponent<BalloonCharacter>();
-            if (!ragdoll) ragdoll = GetComponent<BalloonRagdoll>();
+            _gait = GetComponent<BalloonGait>();
             if (!character || !dust) { enabled = false; return; }
             _lastStep = StepIndex();
         }
 
-        int StepIndex() => ragdoll ? Mathf.FloorToInt(ragdoll.GaitPhase / Mathf.PI) : 0;
+        int StepIndex() => _gait ? _gait.StepIndex : 0;
 
         void FixedUpdate()
         {
@@ -55,13 +54,14 @@ namespace MakeMeFloat
             var c = character;
             Vector3 v = c.body.linearVelocity - c.GroundVelocity;
             Vector3 flat = new Vector3(v.x, 0f, v.z);
-            float run = Mathf.Clamp01(flat.magnitude / Mathf.Max(0.1f, c.moveSpeed));
+            float run = Mathf.Clamp01(flat.magnitude / Mathf.Max(0.1f, c.MoveSpeed));
             Vector3 feet = c.body.position; feet.y = c.FeetY + 0.05f;
 
             // Jump off: a small ring where we stood.
-            if (c.JumpCount != _lastJumpCount)
+            int jumps = c.Jump ? c.Jump.JumpCount : 0;
+            if (jumps != _lastJumpCount)
             {
-                _lastJumpCount = c.JumpCount;
+                _lastJumpCount = jumps;
                 if (_airTime < 0.2f) Ring(feet, jumpPuffs, 0.7f);
             }
 
@@ -82,7 +82,7 @@ namespace MakeMeFloat
             int step = StepIndex();
             bool planted;
             float side;
-            if (ragdoll)
+            if (_gait)
             {
                 planted = step != _lastStep;
                 side = (step & 1) == 0 ? -1f : 1f; // left foot plants on even half-turns

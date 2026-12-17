@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -12,6 +13,9 @@ namespace MakeMeFloat
     {
         public BalloonCharacter[] characters;
         public float killY = -15f;
+
+        /// <summary>The pair was moved back to the checkpoint (or teleported).</summary>
+        public event Action Respawned;
 
         readonly List<(Rigidbody rb, Vector3 offset, Quaternion rot)> _layout = new();
         Vector3 _checkpoint;
@@ -60,6 +64,7 @@ namespace MakeMeFloat
                 rb.angularVelocity = Vector3.zero;
             }
             Physics.SyncTransforms();
+            Respawned?.Invoke();
         }
     }
 }

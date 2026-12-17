@@ -6,7 +6,8 @@ namespace MakeMeFloat
     /// Drives the head mesh's blendshapes from what the character is doing. Look only: it reads the
     /// gameplay state and never touches physics.
     ///
-    /// Shape changes: the puffed "ballon" shape follows how full of air the head is, "squash" fires on
+    /// Shape changes: the puffed float shape ("ballon_new" or "ballon_old", see floatShape) follows how full of
+    /// air the head is, and the visual rig shrinks the head bone by what the shape adds; "squash" fires on
     /// landing and whenever the head is pressed down onto the body (neck compressed).
     /// Expressions (one at a time, highest first): scared on a long fall or dangling from the rope,
     /// panic while the air rushes out after a float, angry while bracing / hauling / shoving, laugh while
@@ -23,9 +24,16 @@ namespace MakeMeFloat
         [Tooltip("The head mesh (the one with the blendshapes).")]
         public SkinnedMeshRenderer head;
 
+        public enum FloatShape { New, Old }
+
         [Header("Balloon (being inflated)")]
+        [Tooltip("Which of the head's two float blendshapes to use: ballon_new (round) or ballon_old (lopsided puff).")]
+        public FloatShape floatShape = FloatShape.New;
         [Tooltip("Blendshape weight (0-1) at full inflation.")]
         [Range(0f, 1f)] public float balloonAmount = 1f;
+        [Tooltip("The float shape itself makes the head bigger. Shrink the visual head bone by the same amount, so " +
+                 "the model stays the size of the physics head (which already grows by BalloonInflation.inflatedHeadScale).")]
+        public bool keepHeadSize = true;
 
         [Header("Squash")]
         [Tooltip("Landing slower than this (m/s) doesn't squash.")]
@@ -60,9 +68,10 @@ namespace MakeMeFloat
 
         // Shape names per slot (Gus / Poe spellings). Eye left / right are from the character's own point of view
         // (checked in a front render: "EyeRight" slides the eyes toward the character's right).
+        // The Balloon slot's names come from floatShape (see BalloonNames).
         static readonly string[][] Names =
         {
-            new[] { "ballon", "balloon" },
+            null,
             new[] { "squash" },
             new[] { "EyesClos", "EyesClosed" },
             new[] { "scared", "scared1" },
@@ -95,13 +104,86 @@ namespace MakeMeFloat
         float _hangTime;
         bool _popped;
         bool _hasBored;
+        float _shapeGrowth = 1f; // head size with the float shape at full weight / without it
+
+        static string[] FloatNames(FloatShape shape) =>
+            shape == FloatShape.Old ? new[] { "ballon_old", "ballon", "balloon" } : new[] { "ballon_new", "ballon", "balloon" };
+
+        string[] SlotNames(int s) => s == (int)Slot.Balloon ? FloatNames(floatShape) : Names[s];
+
+        /// <summary>Weight (0-1) the float shape has right now.</summary>
+        public float FloatWeight => enabled && _index[(int)Slot.Balloon] >= 0 ? _target[(int)Slot.Balloon] : 0f;
+
+        /// <summary>World offset (shape at full weight) that a float shape gives the head surface nearest to
+        /// <paramref name="worldPoint"/>. Uses the current pose, so call it at rest. Zero if the shape is missing.</summary>
+        public Vector3 FloatShapeOffsetNear(Vector3 worldPoint, FloatShape shape)
+        {
+            var mesh = head ? head.sharedMesh : null;
+            var rig = GetComponent<BalloonVisualRig>();
+            if (!mesh || !mesh.isReadable || !rig || !rig.headBone) return Vector3.zero;
+            int s = -1;
+            foreach (var n in FloatNames(shape)) if ((s = mesh.GetBlendShapeIndex(n)) >= 0) break;
+            int hb = System.Array.IndexOf(head.bones, rig.headBone);
+            if (s < 0 || hb < 0) return Vector3.zero;
+
+            // Only vertices that ride the head bone (not the knot's own bones).
+            Matrix4x4 m = rig.headBone.localToWorldMatrix * mesh.bindposes[hb];
+            Vector3 p = m.inverse.MultiplyPoint3x4(worldPoint);
+            var v = mesh.vertices; var w = mesh.boneWeights;
+            var d = new Vector3[v.Length];
+            mesh.GetBlendShapeFrameVertices(s, mesh.GetBlendShapeFrameCount(s) - 1, d, null, null);
+            int best = -1; float bestSq = float.MaxValue;
+            for (int i = 0; i < v.Length; i++)
+            {
+                if (w.Length == v.Length && (w[i].boneIndex0 != hb || w[i].weight0 < 0.99f)) continue;
+                float sq = (v[i] - p).sqrMagnitude;
+                if (sq < bestSq) { bestSq = sq; best = i; }
+            }
+            return best < 0 ? Vector3.zero : m.MultiplyVector(d[best]);
+        }
 
         /// <summary>Current weight (0-1) of a slot, by shape name of either character (for tests / debug).</summary>
         public float WeightOf(string shapeName)
         {
             for (int s = 0; s < Names.Length; s++)
-                foreach (var n in Names[s]) if (n == shapeName) return _weight[s];
+                foreach (var n in SlotNames(s)) if (n == shapeName) return _weight[s];
             return 0f;
+        }
+
+        /// <summary>How much bigger the float shape makes the head right now (1 = no change). The visual rig
+        /// divides the head bone's scale by this when keepHeadSize is on.</summary>
+        public float HeadShapeGrowth =>
+            keepHeadSize && enabled ? 1f + (_shapeGrowth - 1f) * _target[(int)Slot.Balloon] : 1f;
+
+        /// <summary>Head size with a blendshape fully on, relative to the bare mesh (mean of the 3 bounding-box axes).</summary>
+        static float ShapeGrowth(Mesh mesh, int shape)
+        {
+            if (shape < 0 || !mesh.isReadable) return 1f;
+            var v = mesh.vertices;
+            var d = new Vector3[v.Length];
+            mesh.GetBlendShapeFrameVertices(shape, mesh.GetBlendShapeFrameCount(shape) - 1, d, null, null);
+            Bounds a = new Bounds(v[0], Vector3.zero), b = new Bounds(v[0] + d[0], Vector3.zero);
+            for (int i = 1; i < v.Length; i++) { a.Encapsulate(v[i]); b.Encapsulate(v[i] + d[i]); }
+            Vector3 sa = a.size, sb = b.size;
+            return (sb.x / Mathf.Max(1e-4f, sa.x) + sb.y / Mathf.Max(1e-4f, sa.y) + sb.z / Mathf.Max(1e-4f, sa.z)) / 3f;
+        }
+
+        FloatShape _resolvedShape;
+
+        /// <summary>Find the float blendshape for the chosen floatShape (also when it is switched while playing).</summary>
+        void ResolveFloatShape()
+        {
+            int s = (int)Slot.Balloon, old = _index[s];
+            if (old >= 0) head.SetBlendShapeWeight(old, 0f); // switching: clear the shape we stop using
+            _index[s] = -1;
+            foreach (var n in SlotNames(s))
+            {
+                int i = head.sharedMesh.GetBlendShapeIndex(n);
+                if (i >= 0) { _index[s] = i; break; }
+            }
+            _applied[s] = 0f;
+            _shapeGrowth = ShapeGrowth(head.sharedMesh, _index[s]);
+            _resolvedShape = floatShape;
         }
 
         void Awake()
@@ -112,13 +194,14 @@ namespace MakeMeFloat
 
             var mesh = head.sharedMesh;
             for (int s = 0; s < _index.Length; s++)
-                foreach (var n in Names[s])
+                foreach (var n in SlotNames(s))
                 {
                     int i = mesh.GetBlendShapeIndex(n);
                     if (i >= 0) { _index[s] = i; break; }
                 }
 
             _hasBored = mesh.GetBlendShapeIndex("Bored") >= 0;
+            ResolveFloatShape();
 
             var sphere = character.head.GetComponent<SphereCollider>();
             _headRadius = sphere ? sphere.radius : 0.5f;
@@ -131,8 +214,12 @@ namespace MakeMeFloat
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
+            if (floatShape != _resolvedShape) ResolveFloatShape();
             var c = character;
-            bool floating = c.inflation && c.inflation.IsFloating;
+            var loco = c.Locomotion;
+            bool floating = c.IsFloating;
+            bool towed = loco && loco.IsBeingTowed;
+            bool bracing = c.Brace && c.Brace.IsBracing;
             float vy = c.body.linearVelocity.y - c.GroundVelocity.y;
 
             if (c.IsGrounded)
@@ -149,11 +236,11 @@ namespace MakeMeFloat
             }
             _landSquash = Mathf.MoveTowards(_landSquash, 0f, dt / Mathf.Max(0.01f, squashRecover));
 
-            bool busy = c.MoveIntent.sqrMagnitude > 0.01f || !c.IsGrounded || floating || c.IsBeingTowed || c.IsBracing;
+            bool busy = c.MoveIntent.sqrMagnitude > 0.01f || !c.IsGrounded || floating || towed || bracing;
             _idleTime = busy ? 0f : _idleTime + dt;
 
             // --- shape changes ---
-            var inf = c.inflation;
+            var inf = c.Inflation;
             float balloon = inf ? inf.Inflate01 * balloonAmount : 0f;
 
             // Head pressed down onto the body: the neck is shorter than at rest (landing tuck, partner standing
@@ -165,17 +252,17 @@ namespace MakeMeFloat
 
             // --- one expression at a time, strongest reason first ---
             // Hanging has to last: a jump's launch yanks the rope hard enough to read as "hanging" for a few steps.
-            _hangTime = c.IsHanging ? _hangTime + dt : 0f;
+            _hangTime = loco && loco.IsHanging ? _hangTime + dt : 0f;
             bool scared = _hangTime > 0.15f || (!c.IsGrounded && !floating && _apexY - c.FeetY > scaredFallDistance);
             // The air rushing out: from the pop until the feet are back on the ground.
             if (inf && inf.State == InflationState.Deflating) _popped = true;
             if (c.IsGrounded || (inf && inf.State == InflationState.Inflating)) _popped = false;
             bool panic = _popped;
-            bool angry = c.IsBracing || c.IsPushing || (c.TowFactor < 0.9f && c.MoveIntent.sqrMagnitude > 0.01f);
+            bool angry = bracing || (loco && (loco.IsPushing || (loco.TowFactor < 0.9f && loco.MoveIntent.sqrMagnitude > 0.01f)));
             bool laugh = inf && inf.Lent01 > 0.05f;
-            bool smile = c.IsJumpAirborne && vy > 0f;
+            bool smile = c.Jump && c.Jump.IsAirborne && vy > 0f;
             // Gus has no bored face (only a sad one), so standing around only shows on Poe.
-            bool glum = c.IsBeingTowed || (_hasBored && _idleTime > boredAfter);
+            bool glum = towed || (_hasBored && _idleTime > boredAfter);
 
             Slot mood = Slot.Count;
             if (squash > 0.5f || (balloon > 0.15f && !panic) || balloon > 0.6f) mood = Slot.Count; // the shape itself is the face

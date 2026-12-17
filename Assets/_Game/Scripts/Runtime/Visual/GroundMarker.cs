@@ -17,15 +17,20 @@ namespace MakeMeFloat
         public float lift = 0.03f;
 
         MeshRenderer _renderer;
+        int _probeMask;
         readonly RaycastHit[] _hits = new RaycastHit[16];
 
-        void Awake() => _renderer = GetComponent<MeshRenderer>();
+        void Awake()
+        {
+            _renderer = GetComponent<MeshRenderer>();
+            _probeMask = BalloonLayers.Probe(mask);
+        }
 
         void LateUpdate()
         {
             if (!character || !character.body) return;
             Transform body = character.body.transform; // interpolated, smooth to follow
-            int n = Physics.RaycastNonAlloc(body.position, Vector3.down, _hits, maxDistance, mask, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(body.position, Vector3.down, _hits, maxDistance, _probeMask, QueryTriggerInteraction.Ignore);
 
             float best = float.MaxValue;
             RaycastHit hit = default;
@@ -33,8 +38,7 @@ namespace MakeMeFloat
             {
                 var h = _hits[i];
                 var rb = h.collider.attachedRigidbody;
-                if (rb == character.body || rb == character.head) continue;
-                if (character.tube && character.tube.IsRope(h.collider)) continue;
+                if (character.IsSelf(rb) || character.IsRope(h.collider)) continue;
                 if (h.distance < best) { best = h.distance; hit = h; }
             }
 

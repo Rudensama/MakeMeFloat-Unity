@@ -832,7 +832,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 03680f69395600a44bbaa61a8f793a92, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonTube
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonTube
 --- !u!114 &1270562191 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8162456308578066665, guid: affc5d5bb32d3cb47be86f6af2984b23, type: 3}
@@ -843,7 +843,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f4b757a57fbb9248a3d441e6b40b1b1, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.PairRespawn
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.PairRespawn
 --- !u!1001 &1326263733
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -942,7 +942,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f74b932ce3aab83478e3adfca651a395, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.LevelSettings
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.LevelSettings
   viewMode: 1
   laneZ: 0
 --- !u!4 &1458831077
@@ -988,7 +988,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1b991e40e8f9f074cba90abe5d8e9969, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.BalloonTestHarness
+  m_EditorClassIdentifier: MakeMeFloat.Debug::MakeMeFloat.BalloonTestHarness
   pair: {fileID: 1270562191}
   tube: {fileID: 1270562190}
   stations: []

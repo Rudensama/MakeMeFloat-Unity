@@ -26,4 +26,14 @@ namespace MakeMeFloat
         /// <summary>Edge-triggered: grab the nearest grab point in reach, or let go of the one held.</summary>
         public bool GrabPressed;
     }
+
+    /// <summary>Edge-triggered buttons, kept by <see cref="BalloonCharacter"/> until a module consumes them.</summary>
+    [System.Flags]
+    public enum BalloonButtons
+    {
+        None = 0,
+        Jump = 1,
+        FloatPartner = 2,
+        Grab = 4,
+    }
 }

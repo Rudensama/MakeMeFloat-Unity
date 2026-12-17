@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace MakeMeFloat
@@ -15,9 +16,10 @@ namespace MakeMeFloat
     ///   - Same ground: you go a bit higher than a jump.
     ///   - Dangling below a partner on a ledge: you rise past the ledge to the same height above it,
     ///     so you always beat the top player's best jump.
+    ///
+    /// Trigger: this character's FloatPartner press pumps the PARTNER's inflation.
     /// </summary>
-    [RequireComponent(typeof(BalloonCharacter))]
-    public class BalloonInflation : MonoBehaviour
+    public class BalloonInflation : BalloonModule
     {
         [Header("Float height")]
         [Tooltip("Feet rise this far above a max jump, measured from the higher player's ground.")]
@@ -69,7 +71,15 @@ namespace MakeMeFloat
         public float fitRegrowRate = 3f;
         public LayerMask fitMask = ~0;
 
-        public InflationState State { get; private set; } = InflationState.Idle;
+        /// <summary>State changed (Inflating = float started, Deflating = popped at the peak).</summary>
+        public event Action<InflationState> StateChanged;
+
+        InflationState _state = InflationState.Idle;
+        public InflationState State
+        {
+            get => _state;
+            private set { if (_state == value) return; _state = value; StateChanged?.Invoke(value); }
+        }
         public bool IsFloating => State == InflationState.Inflating || State == InflationState.Deflating;
 
         /// <summary>0..1, how full of borrowed air this head is.</summary>
@@ -83,7 +93,6 @@ namespace MakeMeFloat
         /// <summary>Highest feet height reached by the last float (for tuning/tests).</summary>
         public float LastPeakFeetY { get; private set; }
 
-        BalloonCharacter _character;
         BalloonInflation _giver;
         float _timer;
         float _popFrom;
@@ -95,27 +104,44 @@ namespace MakeMeFloat
         Vector3 _neckBaseAnchor;
         float _neckFactor = 1f;
 
-        void Awake()
+        int _fitProbeMask;
+
+        protected override void Awake()
         {
-            _character = GetComponent<BalloonCharacter>();
+            base.Awake();
+            _fitProbeMask = BalloonLayers.Probe(fitMask);
         }
 
         void Start()
         {
-            _baseHeadScale = _character.head.transform.localScale;
-            _baseBodyDrag = _character.body.linearDamping;
-            _baseHeadDrag = _character.head.linearDamping;
-            if (_character.neck) _neckBaseAnchor = _character.neck.connectedAnchor;
+            var c = Character;
+            _baseHeadScale = c.head.transform.localScale;
+            _baseBodyDrag = c.body.linearDamping;
+            _baseHeadDrag = c.head.linearDamping;
+            if (c.neck) _neckBaseAnchor = c.neck.connectedAnchor;
         }
+
+        protected override void Register(bool on) => Step(on, BalloonSteps.Abilities, PumpPartner);
+
+        /// <summary>Our FloatPartner press inflates the partner.</summary>
+        void PumpPartner(float dt)
+        {
+            var c = Character;
+            if (c.ConsumePress(BalloonButtons.FloatPartner) && c.partner && c.partner.Inflation)
+                c.partner.Inflation.TryInflate(this);
+        }
+
+        static float LastGroundY(BalloonCharacter c) => c.Ground ? c.Ground.LastGroundY : c.FeetY;
 
         /// <summary>Feet height a float started now would aim for.</summary>
         public float ComputeTargetFeetY()
         {
-            float groundRef = _character.LastGroundY;
-            if (_character.partner) groundRef = Mathf.Max(groundRef, _character.partner.LastGroundY);
-            float target = groundRef + _character.jumpHeight + aboveJumpMargin;
-            float feet = _character.FeetY;
-            return Mathf.Min(target, feet + maxRiseDistance);
+            var c = Character;
+            float groundRef = LastGroundY(c);
+            if (c.partner) groundRef = Mathf.Max(groundRef, LastGroundY(c.partner));
+            float jump = c.Jump ? c.Jump.jumpHeight : 0f;
+            float target = groundRef + jump + aboveJumpMargin;
+            return Mathf.Min(target, c.FeetY + maxRiseDistance);
         }
 
         /// <summary>Called by the partner. Returns false if the pump is refused.</summary>
@@ -128,7 +154,7 @@ namespace MakeMeFloat
             State = InflationState.Inflating;
             _timer = 0f;
             _stall = 0f;
-            _startFeetY = _character.FeetY;
+            _startFeetY = Character.FeetY;
             TargetFeetY = ComputeTargetFeetY();
             LastPeakFeetY = _startFeetY;
             return true;
@@ -148,7 +174,7 @@ namespace MakeMeFloat
                 {
                     // Landed (e.g. on a platform above)? Stop lifting, but let the air finish leaking
                     // out on the same curve, just faster - never snap the head back in one frame.
-                    bool grounded = _character.IsGrounded;
+                    bool grounded = Character.IsGrounded;
                     _deflateT += dt / Mathf.Max(0.01f, deflateDuration) * (grounded ? groundedDeflateSpeedup : 1f);
                     float t = Mathf.Clamp01(_deflateT);
                     float lost = deflateCurve.Evaluate(t);
@@ -166,7 +192,7 @@ namespace MakeMeFloat
                     break;
             }
 
-            if (IsFloating) LastPeakFeetY = Mathf.Max(LastPeakFeetY, _character.FeetY);
+            if (IsFloating) LastPeakFeetY = Mathf.Max(LastPeakFeetY, Character.FeetY);
             if (_giver) _giver.Lent01 = Inflate01;
             if (!IsFloating && State != InflationState.Cooldown) _giver = null;
 
@@ -175,7 +201,7 @@ namespace MakeMeFloat
 
         void UpdateRise(float dt)
         {
-            float feet = _character.FeetY;
+            float feet = Character.FeetY;
             float remaining = TargetFeetY - feet;
             float total = Mathf.Max(0.01f, TargetFeetY - _startFeetY);
 
@@ -190,7 +216,7 @@ namespace MakeMeFloat
             Inflate01 = Mathf.Max(Inflate01, inflateCurve.Evaluate(swell));
 
             // Stalled (ceiling, too heavy to haul): pop.
-            float vy = _character.body.linearVelocity.y;
+            float vy = Character.body.linearVelocity.y;
             _stall = _timer > riseRampTime && vy < 0.25f ? _stall + dt : 0f;
 
             if (remaining <= 0.03f || _stall > 0.25f || _timer > maxRiseTime) StartDeflate();
@@ -213,14 +239,14 @@ namespace MakeMeFloat
         /// <summary>Hold against gravity with the remaining air (1 = hover, 0 = normal fall).</summary>
         void ApplyFadingLift(float air)
         {
-            float g = _character.EffectiveGravity * air;
+            float g = Character.EffectiveGravity * air;
             foreach (var rb in Bodies())
                 rb.AddForce(Vector3.up * g, ForceMode.Acceleration);
         }
 
         void ApplyRise(float targetVy)
         {
-            float g = _character.EffectiveGravity; // what's left after the character's own balloon lift
+            float g = Character.EffectiveGravity; // what's left after the character's own balloon lift
             foreach (var rb in Bodies())
             {
                 float vy = rb.linearVelocity.y;
@@ -247,20 +273,21 @@ namespace MakeMeFloat
             else _fitCap = inflatedHeadScale;
 
             Vector3 s = _baseHeadScale * factor;
-            Transform h = _character.head.transform;
+            var c = Character;
+            Transform h = c.head.transform;
             if ((h.localScale - s).sqrMagnitude > 0.000001f) h.localScale = s;
 
             // The head sits ON the body: joints don't follow a size change, so without this a swelling head grew
             // down into the body (18 cm at 1.4x) and a shrunken one hovered above it. Move the neck point on the
             // body up / down by the change in head radius, so the chin-to-body gap stays what it is at rest.
-            if (_character.neck && Mathf.Abs(factor - _neckFactor) > 0.0001f)
+            if (c.neck && Mathf.Abs(factor - _neckFactor) > 0.0001f)
             {
                 _neckFactor = factor;
-                _character.neck.connectedAnchor = _neckBaseAnchor + Vector3.up * (BaseHeadRadius * (factor - 1f));
+                c.neck.connectedAnchor = _neckBaseAnchor + Vector3.up * (BaseHeadRadius * (factor - 1f));
             }
 
-            _character.body.linearDamping = _baseBodyDrag + inflatedDrag * Inflate01;
-            _character.head.linearDamping = _baseHeadDrag + inflatedDrag * Inflate01;
+            c.body.linearDamping = _baseBodyDrag + inflatedDrag * Inflate01;
+            c.head.linearDamping = _baseHeadDrag + inflatedDrag * Inflate01;
         }
 
         // ------------------------------------------------------------------ fit to space
@@ -276,7 +303,7 @@ namespace MakeMeFloat
         {
             get
             {
-                if (!_headCollider) _headCollider = _character.head.GetComponent<SphereCollider>();
+                if (!_headCollider) _headCollider = Character.head.GetComponent<SphereCollider>();
                 return (_headCollider ? _headCollider.radius : 0.5f) * _baseHeadScale.x;
             }
         }
@@ -288,7 +315,7 @@ namespace MakeMeFloat
         /// </summary>
         float AvailableHeadRadius()
         {
-            Vector3 c = _character.head.transform.position;
+            Vector3 c = Character.head.transform.position;
             float reach = BaseHeadRadius * Mathf.Max(inflatedHeadScale, 1f) * 2f + 0.5f;
             float best = Clearance(c, Vector3.up, reach);
             for (int i = 0; i < 4; i++)
@@ -302,14 +329,13 @@ namespace MakeMeFloat
 
         float Clearance(Vector3 from, Vector3 dir, float reach)
         {
-            int n = Physics.RaycastNonAlloc(from, dir, _fitHits, reach, fitMask, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, dir, _fitHits, reach, _fitProbeMask, QueryTriggerInteraction.Ignore);
             float best = reach;
             for (int i = 0; i < n; i++)
             {
                 var hit = _fitHits[i];
                 var rb = hit.collider.attachedRigidbody;
-                if (rb == _character.body || rb == _character.head) continue;     // ourselves
-                if (_character.tube && _character.tube.IsRope(hit.collider)) continue;
+                if (Character.IsSelf(rb) || Character.IsRope(hit.collider)) continue; // ourselves, our rope
                 if (rb && !rb.isKinematic) continue;                              // pushable things & the partner
                 if (hit.distance < best) best = hit.distance;
             }
@@ -317,6 +343,6 @@ namespace MakeMeFloat
         }
 
         Rigidbody[] _bodies;
-        Rigidbody[] Bodies() => _bodies ??= new[] { _character.body, _character.head };
+        Rigidbody[] Bodies() => _bodies ??= new[] { Character.body, Character.head };
     }
 }

@@ -104,7 +104,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c2c1b7bb68a52cd4d863e6a3bc63d314, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MakeMeFloat.CoopCameraRig
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.CoopCameraRig
   targets: []
   highPitch: 55
   highYaw: 0
