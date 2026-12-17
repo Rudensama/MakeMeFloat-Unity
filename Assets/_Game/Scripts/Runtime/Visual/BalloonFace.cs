@@ -12,9 +12,8 @@ namespace MakeMeFloat
     /// Expressions (one at a time, highest first): scared on a long fall or dangling from the rope,
     /// panic while the air rushes out after a float, angry while bracing / hauling / shoving, laugh while
     /// lending air to the floating partner, smile on the way up in a jump, glum while being dragged (and,
-    /// for Poe, bored when left standing). On top: relaxed half-lowered lids (wide open only when scared, in
-    /// panic, jumping or watching something), blinking, and eyes that look around on their own: mostly ahead,
-    /// sometimes at the partner or a random spot, with quick eye jumps (saccades) and tiny jitter.
+    /// for Poe, bored when left standing). Lids, blinking and gaze are <see cref="BalloonEyes"/>: it reads
+    /// <see cref="Mood"/> and <see cref="EyesFree"/>.
     ///
     /// Gus and Poe name some shapes differently, so each slot lists the names it accepts; a missing
     /// shape is simply skipped.
@@ -61,44 +60,16 @@ namespace MakeMeFloat
         [Tooltip("Time (s) an expression takes to fade.")]
         public float expressionOut = 0.22f;
 
-        [Header("Eyelids")]
-        [Tooltip("Resting lid (0 = wide open, 1 = shut). Relaxed, a bit closed: wide-open eyes are kept for " +
-                 "scared, panic, jumping and watching the partner float.")]
-        [Range(0f, 1f)] public float restLid = 0.45f;
-        [Tooltip("Lid while interested (watching the partner float, a glance that caught the eye).")]
-        [Range(0f, 1f)] public float alertLid = 0.12f;
-        [Tooltip("Seconds between blinks (random in this range).")]
-        public Vector2 blinkInterval = new Vector2(2.2f, 5.5f);
-        public float blinkDuration = 0.14f;
+        /// <summary>The expression showing (one at a time).</summary>
+        public enum Expression { None, Scared, Panic, Angry, Laugh, Smile, Glum }
 
-        [Header("Gaze (eyes look around on their own)")]
-        [Tooltip("Strongest eye-look blendshape weight. Higher slides the eyeball out from under the lid.")]
-        [Range(0f, 1f)] public float lookRange = 0.45f;
-        [Tooltip("Seconds the eyes rest straight ahead before looking somewhere (random in this range).")]
-        public Vector2 aheadHold = new Vector2(1.2f, 3.5f);
-        [Tooltip("Chance that the next look goes to the partner (when in front).")]
-        [Range(0f, 1f)] public float partnerGlance = 0.3f;
-        [Tooltip("Chance that the next look is a glance at nothing in particular (halved while moving).")]
-        [Range(0f, 1f)] public float randomGlance = 0.3f;
-        [Tooltip("Chance that a look opens the lids wide for a moment (something caught the eye).")]
-        [Range(0f, 1f)] public float perkChance = 0.25f;
-        [Tooltip("Time constant (s) of an eye jump. Eyes snap, they don't drift.")]
-        public float saccadeTime = 0.03f;
-        [Tooltip("Tiny random eye jitter while holding a look (fraction of the look range).")]
-        public float microSaccade = 0.05f;
-        [Tooltip("Chance of a blink with a big eye jump.")]
-        [Range(0f, 1f)] public float blinkOnShift = 0.35f;
+        enum Slot { Balloon, Squash, Scared, ScaredBrow, Panic, Angry, Laugh, Smile, Glum, Count }
 
-        enum Slot { Balloon, Squash, Blink, Scared, ScaredBrow, Panic, Angry, Laugh, Smile, Glum, EyeUp, EyeDown, EyeToRight, EyeToLeft, Count }
-
-        // Shape names per slot (Gus / Poe spellings). Eye left / right are from the character's own point of view
-        // (checked in a front render: "EyeRight" slides the eyes toward the character's right).
-        // The Balloon slot's names come from floatShape (see BalloonNames).
+        // Shape names per slot (Gus / Poe spellings). The Balloon slot's names come from floatShape (see FloatNames).
         static readonly string[][] Names =
         {
             null,
             new[] { "squash" },
-            new[] { "EyesClos", "EyesClosed" },
             new[] { "scared", "scared1" },
             new[] { "scared1_eyebrow" },
             new[] { "Panic" },
@@ -106,10 +77,6 @@ namespace MakeMeFloat
             new[] { "laugh", "Smile.001" },
             new[] { "Smile" },
             new[] { "Sad", "Bored" },
-            new[] { "EyeTop" },
-            new[] { "EyeDown", "EyeBottom" },
-            new[] { "EyeRight" },
-            new[] { "EyeLeft" },
         };
 
         readonly int[] _index = new int[(int)Slot.Count];
@@ -124,8 +91,6 @@ namespace MakeMeFloat
         float _apexY;
         float _landSquash;      // landing impulse, decays
         float _idleTime;
-        float _blinkTimer, _blink;
-        bool _blinking;
         float _hangTime;
         bool _popped;
         bool _hasBored;
@@ -135,6 +100,11 @@ namespace MakeMeFloat
             shape == FloatShape.Old ? new[] { "ballon_old", "ballon", "balloon" } : new[] { "ballon_new", "ballon", "balloon" };
 
         string[] SlotNames(int s) => s == (int)Slot.Balloon ? FloatNames(floatShape) : Names[s];
+
+        /// <summary>The expression this step (None while the squash or float shape is the whole face).</summary>
+        public Expression Mood { get; private set; }
+        /// <summary>False while the face is squashed, puffed or scared: those shapes are the whole face, the eyes keep still.</summary>
+        public bool EyesFree { get; private set; } = true;
 
         /// <summary>Weight (0-1) the float shape has right now.</summary>
         public float FloatWeight => enabled && _index[(int)Slot.Balloon] >= 0 ? _target[(int)Slot.Balloon] : 0f;
@@ -232,9 +202,6 @@ namespace MakeMeFloat
             _headRadius = sphere ? sphere.radius : 0.5f;
             _restNeck = character.body.transform.InverseTransformPoint(character.head.position).y;
             _apexY = character.FeetY;
-            _blinkTimer = Random.Range(blinkInterval.x, blinkInterval.y);
-            _lid = restLid;
-            _gazeTimer = Random.Range(0.2f, aheadHold.x); // the two characters don't start their looks in step
         }
 
         // Gameplay state is sampled in the physics step (landings last one step).
@@ -306,139 +273,32 @@ namespace MakeMeFloat
             _target[(int)Slot.Balloon] = balloon;
             _target[(int)Slot.Squash] = squash;
 
-            // --- eyes (not while the face is squashed, puffed or screaming: those shapes are the whole face) ---
-            _eyesFree = balloon < 0.3f && squash < 0.3f && mood != Slot.Scared;
-            // Lids by mood; -1 = relaxed (rest lid, or alert while something has the eye's attention).
-            switch (mood)
+            Mood = mood switch
             {
-                case Slot.Panic: case Slot.Laugh: _moodLid = 0f; break;
-                case Slot.Smile: _moodLid = alertLid; break;
-                case Slot.Angry: _moodLid = restLid * 0.7f; break;
-                case Slot.Glum: _moodLid = _hasBored ? 0f : Mathf.Min(1f, restLid + 0.12f); break; // Poe's bored shape has its own lids
-                default: _moodLid = -1f; break;
-            }
-            if (!_eyesFree) _moodLid = 0f;
-            // Something worth watching: the partner up in the air, or pulling us along.
-            _watchPartner = c.partner && (c.partner.IsFloating || towed);
-            _moving = c.MoveIntent.sqrMagnitude > 0.01f;
+                Slot.Scared => Expression.Scared,
+                Slot.Panic => Expression.Panic,
+                Slot.Angry => Expression.Angry,
+                Slot.Laugh => Expression.Laugh,
+                Slot.Smile => Expression.Smile,
+                Slot.Glum => Expression.Glum,
+                _ => Expression.None,
+            };
+            EyesFree = balloon < 0.3f && squash < 0.3f && mood != Slot.Scared;
         }
-
-        bool _eyesFree = true;
-        float _moodLid = -1f, _lid;
-        bool _watchPartner, _moving;
-
-        // Gaze, in eye-look units: x = toward the character's right, y = up, each -1..1 (x lookRange = shape weight).
-        enum Gaze { Ahead, Partner, Glance }
-        Gaze _gazeKind;
-        Vector2 _gaze, _gazeGoal, _jitter;
-        float _gazeTimer, _jitterTimer, _perk;
 
         void LateUpdate() => Apply(Time.deltaTime);
 
-        void StartBlink()
-        {
-            if (_blinking || !_eyesFree) return;
-            _blinking = true; _blink = 0f;
-        }
-
-        /// <summary>Where the partner's head is, in eye-look units (false when behind us).</summary>
-        bool PartnerGaze(out Vector2 at)
-        {
-            at = Vector2.zero;
-            if (!character.partner) return false;
-            Vector3 to = character.head.transform.InverseTransformDirection(character.partner.head.position - character.head.position).normalized;
-            if (to.z < -0.2f) return false;
-            at = new Vector2(Mathf.Clamp(to.x / 0.6f, -1f, 1f), Mathf.Clamp(to.y / 0.6f, -1f, 1f));
-            return true;
-        }
-
-        /// <summary>Choose the next thing to look at, and how long to hold it.</summary>
-        void PickGaze(bool partnerVisible, Vector2 partner)
-        {
-            Vector2 old = _gazeGoal;
-            float r = Random.value;
-            float pPartner = partnerVisible ? partnerGlance : 0f;
-            float pGlance = _moving ? randomGlance * 0.5f : randomGlance;
-            if (r < pPartner)
-            {
-                _gazeKind = Gaze.Partner; _gazeGoal = partner;
-                _gazeTimer = Random.Range(0.8f, 2f);
-            }
-            else if (r < pPartner + pGlance)
-            {
-                _gazeKind = Gaze.Glance;
-                _gazeGoal = new Vector2(Random.Range(0.45f, 1f) * (Random.value < 0.5f ? -1f : 1f), Random.Range(-0.6f, 0.7f));
-                _gazeTimer = Random.Range(0.5f, 1.4f);
-            }
-            else
-            {
-                _gazeKind = Gaze.Ahead; // where we're going: a touch down while walking
-                _gazeGoal = new Vector2(Random.Range(-0.15f, 0.15f), _moving ? Random.Range(-0.35f, -0.1f) : Random.Range(-0.1f, 0.15f));
-                _gazeTimer = Random.Range(aheadHold.x, aheadHold.y);
-            }
-            if ((_gazeGoal - old).magnitude > 0.6f && Random.value < blinkOnShift) StartBlink();
-            if (_gazeKind != Gaze.Ahead && Random.value < perkChance) _perk = _gazeTimer * 0.8f;
-        }
-
-        void UpdateGaze(float dt)
-        {
-            bool partnerVisible = PartnerGaze(out Vector2 partner);
-            if (!_eyesFree) { _gazeGoal = Vector2.zero; _gazeKind = Gaze.Ahead; _gazeTimer = 0.3f; }
-            else if (_watchPartner && partnerVisible) { _gazeKind = Gaze.Partner; _gazeGoal = partner; _gazeTimer = 0.4f; }
-            else if ((_gazeTimer -= dt) <= 0f) PickGaze(partnerVisible, partner);
-            else if (_gazeKind == Gaze.Partner) _gazeGoal = partner; // keep tracking while holding the look
-            if (_gazeKind == Gaze.Partner && !partnerVisible) _gazeTimer = 0f; // they went behind us
-
-            if ((_jitterTimer -= dt) <= 0f)
-            {
-                _jitter = Random.insideUnitCircle * microSaccade;
-                _jitterTimer = Random.Range(0.25f, 0.7f);
-            }
-            Vector2 goal = _eyesFree ? _gazeGoal + _jitter : Vector2.zero;
-            goal = Vector2.ClampMagnitude(goal, 1.2f);
-            _gaze = Vector2.Lerp(_gaze, goal, 1f - Mathf.Exp(-dt / Mathf.Max(0.005f, saccadeTime)));
-
-            float right = Mathf.Clamp(_gaze.x, -1f, 1f) * lookRange, up = Mathf.Clamp(_gaze.y, -1f, 1f) * lookRange;
-            _target[(int)Slot.EyeToRight] = Mathf.Max(0f, right);
-            _target[(int)Slot.EyeToLeft] = Mathf.Max(0f, -right);
-            _target[(int)Slot.EyeUp] = Mathf.Max(0f, up);
-            _target[(int)Slot.EyeDown] = Mathf.Max(0f, -up);
-        }
 
         /// <summary>Ease every shape toward its target and write the weights to the mesh.</summary>
         public void Apply(float dt)
         {
             if (dt <= 0f) return;
-
-            // Blink.
-            if (_blinking)
-            {
-                _blink += dt / Mathf.Max(0.02f, blinkDuration);
-                if (_blink >= 1f) { _blinking = false; _blinkTimer = Random.Range(blinkInterval.x, blinkInterval.y); }
-            }
-            else if ((_blinkTimer -= dt) <= 0f)
-            {
-                if (_eyesFree) StartBlink();
-                else _blinkTimer = 0.3f;
-            }
-            float blink = _blinking && _eyesFree ? Mathf.Sin(Mathf.Clamp01(_blink) * Mathf.PI) : 0f; // shut at the middle
-
-            UpdateGaze(dt);
-
-            // Lid level: the mood's, else relaxed (or alert while watching something), eased; blinks close from there.
-            _perk = Mathf.Max(0f, _perk - dt);
-            float lidGoal = _moodLid >= 0f ? _moodLid : (_watchPartner || _perk > 0f ? alertLid : restLid);
-            _lid = Mathf.Lerp(_lid, lidGoal, 1f - Mathf.Exp(-dt / (lidGoal < _lid ? 0.06f : 0.18f))); // opens fast, settles slower
-            float lid = Mathf.Max(_lid, blink);
-
             float kIn = 1f - Mathf.Exp(-dt / Mathf.Max(0.005f, expressionIn));
             float kOut = 1f - Mathf.Exp(-dt / Mathf.Max(0.005f, expressionOut));
             for (int s = 0; s < _weight.Length; s++)
             {
                 float w;
-                if (s == (int)Slot.Blink) w = lid;
-                else if (s >= (int)Slot.EyeUp) w = _target[s]; // eye jumps are already eased (saccades)
-                else if (s == (int)Slot.Squash) // hits at once, springs back at its own pace
+                if (s == (int)Slot.Squash) // hits at once, springs back at its own pace
                     w = _target[s] > _weight[s] ? Mathf.Lerp(_weight[s], _target[s], 1f - Mathf.Exp(-dt / 0.025f)) : _target[s];
                 else if (s == (int)Slot.Balloon) w = _target[s]; // already an eased curve
                 else w = Mathf.Lerp(_weight[s], _target[s], _target[s] > _weight[s] ? kIn : kOut);

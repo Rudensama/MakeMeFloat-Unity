@@ -7,11 +7,12 @@ namespace MakeMeFloat
     /// the body rigidbody (position + yaw), the Head bone follows the head rigidbody (tilt, twist,
     /// neck stretch and inflation scale). Arms, fingers, feet and knots stay free for animation.
     /// Offsets are captured from the prefab's rest layout, so any model orientation works.
+    /// Reads the character through <see cref="IBalloonState"/>; any <see cref="IHeadOffsetSource"/>
+    /// (breathing) can lift the model's head.
     /// </summary>
     [DefaultExecutionOrder(50)] // after movement, before the hose (100) and camera
     public class BalloonVisualRig : MonoBehaviour
     {
-        public BalloonCharacter character;
         [Tooltip("The model instance (child of the character root, not of a rigidbody).")]
         public Transform model;
         [Tooltip("Head bone inside the model's armature.")]
@@ -36,20 +37,19 @@ namespace MakeMeFloat
         [Tooltip("Time (s) for the head to fall behind on a start and to catch up on a stop.")]
         public float headTrailTime = 0.15f;
 
-        /// <summary>Extra head height (m) along the body's up, set each frame by BalloonBreathing.</summary>
-        [System.NonSerialized] public float breathLift;
-
         Vector3 _modelPos, _headPos;
         Quaternion _modelRot, _headRot;
         Vector3 _headBoneScale;
         float _headRestScale = 1f;
         BalloonFace _face;
+        IBalloonState _state;
+        IHeadOffsetSource[] _headOffsets = new IHeadOffsetSource[0];
         bool _ready;
 
         /// <summary>Head bone scale now relative to rest: the physics head's size change, less whatever the
         /// float blendshape already adds (so the puffed model stays the size of the physics head).</summary>
         public float HeadBoneFactor =>
-            character.head.transform.localScale.x / _headRestScale / (_face ? Mathf.Max(0.01f, _face.HeadShapeGrowth) : 1f);
+            _state.HeadTransform.localScale.x / _headRestScale / (_face ? Mathf.Max(0.01f, _face.HeadShapeGrowth) : 1f);
         Vector3 _restHeadPos;                              // physics head in the body's frame, at rest
         Quaternion _restHeadRot = Quaternion.identity;
         Vector3 _trail;                                    // world, horizontal: where the dragged head sits now
@@ -59,9 +59,9 @@ namespace MakeMeFloat
         void FixedUpdate()
         {
             if (!_ready) return;
-            Vector3 v = character.body.linearVelocity - character.GroundVelocity; v.y = 0f;
-            float run = Mathf.Clamp01(v.magnitude / Mathf.Max(0.1f, character.MoveSpeed));
-            Vector3 target = -character.MoveIntent * (run * headTrail);
+            Vector3 v = _state.Velocity - _state.GroundVelocity; v.y = 0f;
+            float run = Mathf.Clamp01(v.magnitude / Mathf.Max(0.1f, _state.MoveSpeed));
+            Vector3 target = -_state.MoveIntent * (run * headTrail);
             _trail = Vector3.Lerp(_trail, target, 1f - Mathf.Exp(-Time.fixedDeltaTime / Mathf.Max(0.01f, headTrailTime)));
         }
 
@@ -71,7 +71,7 @@ namespace MakeMeFloat
 
         /// <summary>A point given in the physics head's local space, on the head as the model shows it (hose end, knot).</summary>
         public Vector3 VisualHeadPoint(Vector3 headLocal) =>
-            VisualHeadPosition + VisualHeadRotation * Vector3.Scale(headLocal, character.head.transform.localScale);
+            VisualHeadPosition + VisualHeadRotation * Vector3.Scale(headLocal, _state.HeadTransform.localScale);
 
         /// <summary>
         /// Physics head pose -> the pose the model shows. Sideways slide and lean are scaled by headSwayGain, the
@@ -85,7 +85,7 @@ namespace MakeMeFloat
             Quaternion inv = Quaternion.Inverse(bodyRot);
             Vector3 d = inv * (headPos - bodyPos) - _restHeadPos;
             d.x *= headSwayGain; d.z *= headSwayGain;
-            d.y += breathLift;
+            foreach (var o in _headOffsets) if (Contracts.IsOn(o)) d.y += o.HeadLift;
             pos = bodyPos + bodyRot * (_restHeadPos + d);
 
             // Head rotation relative to its rest pose on the body, split into turn (about the body's up) and lean.
@@ -107,10 +107,11 @@ namespace MakeMeFloat
 
         void Awake()
         {
-            if (!character) character = GetComponent<BalloonCharacter>();
-            if (!character || !model) return;
+            _state = GetComponent<IBalloonState>();
+            _headOffsets = GetComponents<IHeadOffsetSource>();
+            if (_state == null || !model) return;
             _face = GetComponent<BalloonFace>();
-            Transform body = character.body.transform, head = character.head.transform;
+            Transform body = _state.BodyTransform, head = _state.HeadTransform;
             // Rest offsets (prefab layout: model standing on the feet, head bone at the head centre).
             _modelPos = body.InverseTransformPoint(model.position);
             _modelRot = Quaternion.Inverse(body.rotation) * model.rotation;
@@ -131,7 +132,7 @@ namespace MakeMeFloat
         void LateUpdate()
         {
             if (!_ready) return;
-            Transform body = character.body.transform, head = character.head.transform;
+            Transform body = _state.BodyTransform, head = _state.HeadTransform;
             model.SetPositionAndRotation(body.TransformPoint(_modelPos), body.rotation * _modelRot);
             MapHead(body.position, body.rotation, head.position, head.rotation, out Vector3 hp, out Quaternion hr);
             VisualHeadPosition = hp;

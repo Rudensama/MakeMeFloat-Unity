@@ -6,10 +6,10 @@ namespace MakeMeFloat
     /// Cartoon walk cycle clock and leg poses. Look only. Planted-foot gait: each leg spends half a
     /// cycle in stance (foot fixed on the ground, sliding back at body speed) and half in swing
     /// (lift, arc forward, flick). Cadence is constant; step length scales with speed.
-    /// Read by <see cref="BalloonRagdoll"/> (legs, arm swing) and <see cref="BalloonFootDust"/> (footfalls).
+    /// Read by <see cref="BalloonRagdoll"/> (legs), <see cref="BalloonArmPose"/> (arm swing) and
+    /// <see cref="BalloonFootDust"/> (footfalls). Reads motion through <see cref="IBalloonState"/>.
     /// </summary>
     [DefaultExecutionOrder(55)] // after the visual rig (50), before the ragdoll (60) and dust (70)
-    [RequireComponent(typeof(BalloonCharacter))]
     public class BalloonGait : MonoBehaviour
     {
         [Tooltip("Distance the body travels while one foot is planted, at full run speed (m). " +
@@ -43,14 +43,18 @@ namespace MakeMeFloat
         /// <summary>Index of the current half-cycle: changes on every footfall (even = left foot).</summary>
         public int StepIndex => Mathf.FloorToInt(Phase / Mathf.PI);
 
-        BalloonCharacter _c;
+        IBalloonState _c;
 
-        void Awake() => _c = GetComponent<BalloonCharacter>();
+        void Awake()
+        {
+            _c = GetComponent<IBalloonState>();
+            if (_c == null) enabled = false;
+        }
 
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
-            Vector3 v = _c.body.linearVelocity - _c.GroundVelocity; v.y = 0f;
+            Vector3 v = _c.Velocity - _c.GroundVelocity; v.y = 0f;
             AirBlend = Mathf.MoveTowards(AirBlend, _c.IsGrounded ? 0f : 1f, dt * 6f);
 
             float moveSpeed = Mathf.Max(0.1f, _c.MoveSpeed);

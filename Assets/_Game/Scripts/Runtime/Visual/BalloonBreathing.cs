@@ -6,11 +6,12 @@ namespace MakeMeFloat
     /// Chest breathing, look only: swells the body mesh's "Belly" blendshape and lifts the head a little on each
     /// breath in. Slow and shallow at rest; running and jumping build up effort, which makes it faster and deeper,
     /// then it calms down. Holds its breath while puffed up as a balloon.
+    /// Reads motion through <see cref="IBalloonState"/>; the head lift goes to the visual rig as an
+    /// <see cref="IHeadOffsetSource"/>.
     /// </summary>
     [DefaultExecutionOrder(45)] // before the visual rig places the head (50)
-    public class BalloonBreathing : MonoBehaviour
+    public class BalloonBreathing : MonoBehaviour, IHeadOffsetSource
     {
-        public BalloonCharacter character;
         [Tooltip("The body mesh (the one with the \"Belly\" blendshape).")]
         public SkinnedMeshRenderer body;
         public string bellyShape = "Belly";
@@ -30,18 +31,22 @@ namespace MakeMeFloat
         [Tooltip("Part of the cycle spent breathing in (the rest is the slower breath out).")]
         [Range(0.2f, 0.8f)] public float inhaleShare = 0.4f;
 
-        BalloonVisualRig _rig;
+        IBalloonState _state;
+        BalloonInflation _inflation;
+        float _lift;
         int _belly = -1;
         float _bellyMax = 1f;   // largest vertex move (m) of the belly shape at full weight
         float _phase, _effort;
 
         /// <summary>0 = calm, 1 = out of breath.</summary>
         public float Effort => _effort;
+        /// <summary>Head rise (m) of the current breath.</summary>
+        public float HeadLift => _lift;
 
         void Awake()
         {
-            if (!character) character = GetComponent<BalloonCharacter>();
-            _rig = GetComponent<BalloonVisualRig>();
+            _state = GetComponent<IBalloonState>();
+            _inflation = GetComponent<BalloonInflation>();
             if (!body)
                 foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>())
                     if (smr.name.EndsWith("_Body")) { body = smr; break; }
@@ -56,7 +61,7 @@ namespace MakeMeFloat
                 _bellyMax = Mathf.Max(1e-4f, max * body.transform.lossyScale.x);
             }
             _phase = Random.value; // the two characters don't breathe in step
-            if (!character) enabled = false;
+            if (_state == null) enabled = false;
         }
 
         void LateUpdate() => Tick(Time.deltaTime);
@@ -65,10 +70,10 @@ namespace MakeMeFloat
         public void Tick(float dt)
         {
             if (dt <= 0f) return;
-            var c = character;
+            var c = _state;
 
             // Effort: running fills it (by speed), being in the air counts as running, standing drains it.
-            Vector3 v = c.body.linearVelocity - c.GroundVelocity; v.y = 0f;
+            Vector3 v = c.Velocity - c.GroundVelocity; v.y = 0f;
             float work = c.IsGrounded ? Mathf.Clamp01(v.magnitude / Mathf.Max(0.1f, c.MoveSpeed)) : 1f;
             if (c.IsFloating) work = 0f;
             _effort = work > _effort
@@ -79,17 +84,17 @@ namespace MakeMeFloat
             float b = _phase < inhaleShare
                 ? Mathf.SmoothStep(0f, 1f, _phase / inhaleShare)
                 : 1f - Mathf.SmoothStep(0f, 1f, (_phase - inhaleShare) / (1f - inhaleShare));
-            float held = c.Inflation ? 1f - c.Inflation.Inflate01 : 1f; // puffed up: holding its breath
+            float held = _inflation ? 1f - _inflation.Inflate01 : 1f; // puffed up: holding its breath
             b *= Mathf.Lerp(1f, effortDepth, _effort) * held;
 
             if (_belly >= 0) body.SetBlendShapeWeight(_belly, Mathf.Clamp01(b * bellyDepth / _bellyMax) * 100f);
-            if (_rig) _rig.breathLift = b * headLift;
+            _lift = b * headLift;
         }
 
         void OnDisable()
         {
             if (_belly >= 0 && body) body.SetBlendShapeWeight(_belly, 0f);
-            if (_rig) _rig.breathLift = 0f;
+            _lift = 0f;
         }
     }
 }

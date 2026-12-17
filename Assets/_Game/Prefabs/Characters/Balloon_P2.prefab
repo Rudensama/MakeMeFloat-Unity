@@ -3820,6 +3820,9 @@ GameObject:
   - component: {fileID: 7584847377819674539}
   - component: {fileID: 844164794597516779}
   - component: {fileID: 3641631517403890557}
+  - component: {fileID: 3997067468678559068}
+  - component: {fileID: 7801222462614077271}
+  - component: {fileID: 3826342048933058104}
   m_Layer: 0
   m_Name: Balloon_P2
   m_TagString: Untagged
@@ -4135,7 +4138,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d98898e54a76ea34c84d77ad4aa829a6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonVisualRig
-  character: {fileID: 1179883997636741804}
   model: {fileID: 8890728893492309739}
   headBone: {fileID: 9000601839973189889}
   headSwayGain: 0.6
@@ -4267,9 +4269,6 @@ MonoBehaviour:
   armRestDrop: 55
   linearFrequency: 9
   linearDampingRatio: 0.5
-  knotFlapStrength: 24
-  knotFlapFrequency: 6
-  knotFlapMaxSpeed: 9
   kickThreshold: 2
   kickInherit: 0.85
   maxLimbStretch: 0.35
@@ -4324,18 +4323,6 @@ MonoBehaviour:
   boredStrength: 0.5
   expressionIn: 0.08
   expressionOut: 0.22
-  restLid: 0.25
-  alertLid: 0.12
-  blinkInterval: {x: 2.2, y: 5.5}
-  blinkDuration: 0.14
-  lookRange: 0.45
-  aheadHold: {x: 1.2, y: 3.5}
-  partnerGlance: 0.3
-  randomGlance: 0.3
-  perkChance: 0.25
-  saccadeTime: 0.03
-  microSaccade: 0.05
-  blinkOnShift: 0.35
 --- !u!114 &7584847377819674539
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4385,7 +4372,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d8b00bceaf718940a1888ed96494f1e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonBreathing
-  character: {fileID: 1179883997636741804}
   body: {fileID: 2839255489433635471}
   bellyShape: Belly
   rate: {x: 0.3, y: 0.9}
@@ -4395,6 +4381,59 @@ MonoBehaviour:
   effortBuild: 3
   effortRecover: 4
   inhaleShare: 0.4
+--- !u!114 &3997067468678559068
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5611917145119802390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3963c044cf555b408ebf8361dbf15db, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonEyes
+  head: {fileID: 2780069807600559235}
+  restLid: 0.25
+  alertLid: 0.12
+  blinkInterval: {x: 2.2, y: 5.5}
+  blinkDuration: 0.14
+  lookRange: 0.45
+  aheadHold: {x: 1.2, y: 3.5}
+  partnerGlance: 0.3
+  randomGlance: 0.3
+  perkChance: 0.25
+  saccadeTime: 0.03
+  microSaccade: 0.05
+  blinkOnShift: 0.35
+--- !u!114 &7801222462614077271
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5611917145119802390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b932c588822ca3438b365841cfedbcb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonArmPose
+  blendTime: 0.12
+--- !u!114 &3826342048933058104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5611917145119802390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 177860725a6566a4bbdfc3b78d87c95f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonKnotFlap
+  knotFlapStrength: 24
+  knotFlapFrequency: 6
+  knotFlapMaxSpeed: 9
 --- !u!1 &6531504824791830549
 GameObject:
   m_ObjectHideFlags: 0

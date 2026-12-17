@@ -16,7 +16,7 @@ namespace MakeMeFloat
     /// </summary>
     [DefaultExecutionOrder(-10)]
     [DisallowMultipleComponent]
-    public class BalloonCharacter : MonoBehaviour
+    public class BalloonCharacter : MonoBehaviour, IBalloonState
     {
         [Header("Parts")]
         public Rigidbody body;
@@ -119,6 +119,10 @@ namespace MakeMeFloat
         public Vector3 MoveIntent => Locomotion ? Locomotion.MoveIntent : Vector3.zero;
         /// <summary>Full walking speed (m/s).</summary>
         public float MoveSpeed => Locomotion ? Locomotion.moveSpeed : 1f;
+        public Vector3 Position => body.position;
+        public Vector3 Velocity => body.linearVelocity;
+        public Transform BodyTransform => body.transform;
+        public Transform HeadTransform => head.transform;
         /// <summary>Downward acceleration this character feels going up / hovering (positive).</summary>
         public float EffectiveGravity => Gravity ? Gravity.EffectiveGravity : -Physics.gravity.y;
 

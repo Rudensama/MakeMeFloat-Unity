@@ -8,8 +8,10 @@ namespace MakeMeFloat
     /// short hop). Launch speed is solved from <see cref="jumpHeight"/> under the character's gravity,
     /// so the float can promise it always beats a max jump. While rising, the rope's pull on the
     /// head is cancelled so jump height doesn't depend on how the rope lies.
+    /// Mid-air jumps are allowed by any <see cref="IAirJumpSource"/> (grab on a bar); the jump-cut is
+    /// handed to <see cref="BalloonGravity"/> as an <see cref="IGravityModifier"/>.
     /// </summary>
-    public class BalloonJump : BalloonModule
+    public class BalloonJump : BalloonModule, IGravityModifier
     {
         [Tooltip("Max jump: how high the feet rise above take-off. Launch speed is solved from this.")]
         public float jumpHeight = 2.15f; // tile levels: clears a 0.5-tile (2 m) ledge
@@ -45,19 +47,30 @@ namespace MakeMeFloat
         public bool IsAirborne { get; private set; }
         /// <summary>Jumps performed so far.</summary>
         public int JumpCount { get; private set; }
-        /// <summary>Set by other modules (grab on a static point): allows a jump in mid-air.</summary>
-        public bool AllowAirJump { get; set; }
-        /// <summary>Gravity multiplier this step (jump-cut), read by <see cref="BalloonGravity"/>.</summary>
+        /// <summary>Gravity multiplier this step (jump-cut: short hop when the button is released early).</summary>
         public float GravityMultiplier { get; private set; } = 1f;
+        /// <summary>Something on the character allows a jump in mid-air right now.</summary>
+        public bool AirJumpAllowed
+        {
+            get
+            {
+                foreach (var s in _airJump) if (Contracts.IsOn(s) && s.AllowsAirJump) return true;
+                return false;
+            }
+        }
         /// <summary>Can jump right now.</summary>
-        public bool CanJump => AllowAirJump || (Character.Ground && Character.Ground.HasCoyote);
+        public bool CanJump => AirJumpAllowed || (Character.Ground && Character.Ground.HasCoyote);
+
+        float IGravityModifier.GravityMultiplier => GravityMultiplier;
 
         float _bufferTimer;
         Rigidbody[] _bodies;
+        IAirJumpSource[] _airJump = new IAirJumpSource[0];
 
         protected override void Awake()
         {
             base.Awake();
+            _airJump = GetComponents<IAirJumpSource>();
             _bodies = new[] { Character.body, Character.head };
             JumpVelocity = SolveLaunchSpeed(jumpHeight * jumpRopeCompensation);
         }

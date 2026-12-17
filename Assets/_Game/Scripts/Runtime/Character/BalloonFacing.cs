@@ -5,7 +5,8 @@ namespace MakeMeFloat
     /// <summary>
     /// Turns the body (yaw only; tilt is frozen on the rigidbody, only the head tilts). Steering
     /// turns toward the move direction; idle keeps the last facing with a soft spring, so the rope
-    /// can still turn you while it drags you; <see cref="FaceTarget"/> (set by grab) wins over both.
+    /// can still turn you while it drags you. A face target from any <see cref="IFaceTargetSource"/>
+    /// (grab: what it holds) wins over both.
     /// </summary>
     public class BalloonFacing : BalloonModule
     {
@@ -19,13 +20,21 @@ namespace MakeMeFloat
         [Tooltip("Extra yaw damping (1/s) while not steering.")]
         public float idleTurnDamping = 3f;
 
-        /// <summary>When set, the body turns to face this world point (whichever way it walks).</summary>
-        public Vector3? FaceTarget { get; set; }
         /// <summary>The facing the body steers toward.</summary>
         public Vector3 DesiredFacing => _desiredFacing;
 
         Vector3 _desiredFacing = Vector3.forward;
         bool _facingTarget;
+        IFaceTargetSource[] _targets = new IFaceTargetSource[0];
+
+        /// <summary>The point to face this step, if any source has one (whichever way the body walks).</summary>
+        public bool TryGetFaceTarget(out Vector3 point)
+        {
+            foreach (var s in _targets)
+                if (Contracts.IsOn(s) && s.TryGetFaceTarget(out point)) return true;
+            point = default;
+            return false;
+        }
 
         /// <summary>Snap the wanted facing (after a teleport, cutscene...).</summary>
         public void SetDesiredFacing(Vector3 dir) => _desiredFacing = BalloonCharacter.Flat(dir, _desiredFacing);
@@ -33,6 +42,7 @@ namespace MakeMeFloat
         protected override void Awake()
         {
             base.Awake();
+            _targets = GetComponents<IFaceTargetSource>();
             Character.body.inertiaTensor *= bodyYawInertiaScale; // only yaw is free on the body
         }
 
@@ -48,9 +58,9 @@ namespace MakeMeFloat
             Vector3 angVel = body.angularVelocity;
 
             // Holding something: face it.
-            if (FaceTarget.HasValue)
+            if (TryGetFaceTarget(out Vector3 target))
             {
-                Vector3 to = FaceTarget.Value - body.position; to.y = 0f;
+                Vector3 to = target - body.position; to.y = 0f;
                 if (to.sqrMagnitude > 0.01f)
                 {
                     Vector3 want = to.normalized;

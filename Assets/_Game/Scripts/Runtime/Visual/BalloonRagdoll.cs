@@ -37,8 +37,6 @@ namespace MakeMeFloat
         [NonSerialized] public Vector3 restLocalPos, posePos;
         [NonSerialized] public Quaternion poseRot = Quaternion.identity;
         [NonSerialized] public float legLength = 0.3f;
-        // Knots: phase offset so each piece flutters on its own beat.
-        [NonSerialized] public float flapSeed;
         // Jointed to the head proxy: anchor at rest head size, and where each float shape moves the surface there.
         [NonSerialized] public bool onHead;
         [NonSerialized] public Vector3 headAnchor;
@@ -53,7 +51,7 @@ namespace MakeMeFloat
     /// Arms and knots are light rigidbodies on sprung joints hung off KINEMATIC proxies of the model's
     /// Body / Head bones (never off the gameplay rigidbodies), so they lag, flap and bump the world
     /// without pushing the character. Legs are kinematic and posed by <see cref="BalloonGait"/>.
-    /// While holding a grab point the arms are IK-posed onto it (<see cref="BalloonGrab.GetHandTargets"/>).
+    /// Add-ons on the same limbs: <see cref="BalloonArmPose"/> (hands on a held spot), <see cref="BalloonKnotFlap"/> (air flutter).
     /// Limbs live on the BalloonLimb layer, which gameplay probes ignore (<see cref="BalloonLayers"/>).
     /// </summary>
     [DefaultExecutionOrder(60)] // after BalloonVisualRig (50) has placed the model + head bone
@@ -84,14 +82,6 @@ namespace MakeMeFloat
         public float linearFrequency = 9f;
         public float linearDampingRatio = 0.5f;
 
-        [Header("Knot flutter")]
-        [Tooltip("Sideways push on the knots (m/s² per m/s of the character's speed), like air rushing past. 0 = off.")]
-        public float knotFlapStrength = 24f;
-        [Tooltip("Flutter beats per second. Near the knot springs' own speed (5-6.5 Hz) it flaps the most.")]
-        public float knotFlapFrequency = 6f;
-        [Tooltip("Character speed (m/s) above which the flutter stops growing.")]
-        public float knotFlapMaxSpeed = 9f;
-
         [Header("Sudden kicks")]
         [Tooltip("Body velocity change per physics step (m/s) treated as a kick (jump launch, rope yank, landing).")]
         public float kickThreshold = 2f;
@@ -106,18 +96,11 @@ namespace MakeMeFloat
         [Tooltip("Max limb speed relative to the character (m/s).")]
         public float maxLimbRelSpeed = 14f;
 
-        /// <summary>Point between the shoulders in the body's local space (read by grab).</summary>
-        public Vector3 ShoulderCentreLocal { get; private set; }
-        /// <summary>Shoulder-to-palm reach (0 = no arms found).</summary>
-        public float ArmReach { get; private set; }
-
         BalloonCharacter _c;
         BalloonVisualRig _rig;
         BalloonGait _gait;
-        BalloonGrab _grab;
         BalloonFace _face;
         bool _ready;
-        float _flapTime;
         Vector3 _lastBodyVel;
 
         // Rest offsets of the kinematic bone proxies from the gameplay body / head.
@@ -130,22 +113,14 @@ namespace MakeMeFloat
         Transform _knotRoot;
         Vector3 _knotRootScale;
 
-        // Grab pose (arm IK).
-        class ArmChain { public RagdollLimb upper, fore; public Vector3 axisUpper, axisFore; public float a, b; }
-        readonly ArmChain[] _arms = new ArmChain[2]; // 0 = left, 1 = right
-        float _grabBlend;
-        Vector3 _grabLeft, _grabRight;
-
         void Awake()
         {
             _c = GetComponent<BalloonCharacter>();
             _rig = GetComponent<BalloonVisualRig>();
             _gait = GetComponent<BalloonGait>();
-            _grab = GetComponent<BalloonGrab>();
             CaptureProxyOffsets();
             SetupLayers();
             SetupLimbs();
-            FindArms();
             FindHeadLimbs();
             _ready = true;
         }
@@ -203,7 +178,6 @@ namespace MakeMeFloat
                 l.rb.linearDamping = l.airDrag;
                 if (l.role == LimbRole.Knot)
                 {
-                    l.flapSeed = limbs.IndexOf(l) * 1.7f;
                     // Tiny bodies whose tip had more inertia than their base blew up in PhysX: floor it.
                     l.rb.inertiaTensor = Vector3.Max(l.rb.inertiaTensor, Vector3.one * knotMinInertia);
                     l.rb.inertiaTensorRotation = Quaternion.identity;
@@ -313,8 +287,6 @@ namespace MakeMeFloat
         void FixedUpdate()
         {
             if (!_ready) return;
-            float dt = Time.fixedDeltaTime;
-            _flapTime += dt;
             DriveBones();
             SnapIfTeleported();
             LeashLimbs();
@@ -343,7 +315,6 @@ namespace MakeMeFloat
                 }
                 if (!l.joint) continue;
                 l.rb.AddForce(Physics.gravity * l.gravityScale, ForceMode.Acceleration);
-                if (l.role == LimbRole.Knot) FlapKnot(l);
                 Quaternion offset = Quaternion.identity; // in the parent's (body's) frame
                 if (l.role == LimbRole.Arm)
                 {
@@ -470,25 +441,6 @@ namespace MakeMeFloat
             }
         }
 
-        /// <summary>
-        /// Air flutter: a sideways push across the travel direction on two beats, growing with the
-        /// CHARACTER's speed (the knot's own speed would keep it flapping forever after a stop).
-        /// </summary>
-        void FlapKnot(RagdollLimb l)
-        {
-            if (knotFlapStrength <= 0f) return;
-            Vector3 v = _c.body.linearVelocity;
-            float speed = v.magnitude;
-            if (speed < 0.3f) return;
-            Vector3 dir = v / speed;
-            Vector3 p1 = Vector3.Cross(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
-            Vector3 p2 = Vector3.Cross(dir, p1);
-            float w = 2f * Mathf.PI * knotFlapFrequency;
-            float a = knotFlapStrength * Mathf.Min(speed, knotFlapMaxSpeed);
-            l.rb.AddForce((p1 * Mathf.Sin(w * _flapTime + l.flapSeed)
-                         + p2 * (0.6f * Mathf.Sin(w * 1.31f * _flapTime + l.flapSeed * 2.3f))) * a, ForceMode.Acceleration);
-        }
-
         static void FindFoot(RagdollLimb l)
         {
             if (!l.bone) return;
@@ -512,67 +464,6 @@ namespace MakeMeFloat
                 else if (l.bone && l.rb) l.bone.SetPositionAndRotation(l.rb.transform.position, l.rb.transform.rotation);
                 if (l.foot && _gait) l.foot.localScale = _gait.FootBoneScale(l.footRestScale, l.footScale);
             }
-            PoseGrabArms();
-        }
-
-        /// <summary>Holding a grab point: hands on it (eased in and out so the arms do not pop).</summary>
-        void PoseGrabArms()
-        {
-            Vector3 left = default, right = default;
-            bool holding = _grab && _grab.GetHandTargets(out left, out right);
-            if (holding) { _grabLeft = left; _grabRight = right; } // keep the last spot while letting go
-            _grabBlend = Mathf.MoveTowards(_grabBlend, holding ? 1f : 0f, Time.deltaTime / 0.12f);
-            if (_grabBlend <= 0.001f) return;
-            float k = _grabBlend * _grabBlend * (3f - 2f * _grabBlend);
-            PoseArm(_arms[0], _grabLeft, -1f, k);
-            PoseArm(_arms[1], _grabRight, 1f, k);
-        }
-
-        void FindArms()
-        {
-            Vector3 sum = Vector3.zero; int n = 0;
-            foreach (var u in limbs)
-            {
-                if (u.role != LimbRole.Arm || !u.bone) continue;
-                RagdollLimb f = null;
-                foreach (var l in limbs) if (l.role == LimbRole.Forearm && l.side == u.side && l.bone) f = l;
-                if (f == null) continue;
-                Vector3 dir = f.bone.position - u.bone.position;
-                var arm = new ArmChain { upper = u, fore = f, a = dir.magnitude };
-                dir /= Mathf.Max(1e-4f, arm.a);
-                arm.axisUpper = Quaternion.Inverse(u.bone.rotation) * dir;
-                arm.axisFore = Quaternion.Inverse(f.bone.rotation) * dir;
-                // Forearm + hand: to the far end of its collider (a bit short of the fingertips = the palm).
-                var cap = f.rb ? f.rb.GetComponent<CapsuleCollider>() : null;
-                arm.b = cap ? Mathf.Max(arm.a * 0.6f, (cap.center.magnitude + cap.height * 0.5f) * 0.85f) : arm.a;
-                _arms[u.side < 0 ? 0 : 1] = arm;
-                sum += _c.body.transform.InverseTransformPoint(u.bone.position); n++;
-                ArmReach = arm.a + arm.b;
-            }
-            if (n > 0) ShoulderCentreLocal = sum / n;
-        }
-
-        /// <summary>Two-bone reach: shoulder stays where physics put it, elbow bends down and out, palm on the target.</summary>
-        void PoseArm(ArmChain arm, Vector3 target, float side, float blend)
-        {
-            if (arm == null) return;
-            Transform ub = arm.upper.bone, fb = arm.fore.bone, bt = _c.body.transform;
-            Vector3 s = ub.position;
-            Vector3 to = target - s;
-            float d = Mathf.Clamp(to.magnitude, 0.05f, arm.a + arm.b - 0.005f);
-            Vector3 dir = to.sqrMagnitude > 1e-6f ? to.normalized : bt.forward;
-            float cosA = Mathf.Clamp((arm.a * arm.a + d * d - arm.b * arm.b) / (2f * arm.a * d), -1f, 1f);
-            float sinA = Mathf.Sqrt(1f - cosA * cosA);
-            Vector3 bend = Vector3.ProjectOnPlane(-bt.up + bt.right * (side * 0.6f) - bt.forward * 0.2f, dir);
-            bend = bend.sqrMagnitude > 1e-6f ? bend.normalized : Vector3.Cross(dir, bt.forward).normalized;
-            Vector3 elbow = s + dir * (arm.a * cosA) + bend * (arm.a * sinA);
-
-            Quaternion ur = Quaternion.FromToRotation(ub.rotation * arm.axisUpper, elbow - s) * ub.rotation;
-            ur = Quaternion.Slerp(ub.rotation, ur, blend);
-            ub.rotation = ur;
-            Vector3 e = s + ur * arm.axisUpper * arm.a;
-            Quaternion fr = Quaternion.FromToRotation(fb.rotation * arm.axisFore, target - e) * fb.rotation;
-            fb.SetPositionAndRotation(Vector3.Lerp(fb.position, e, blend), Quaternion.Slerp(fb.rotation, fr, blend));
         }
     }
 }

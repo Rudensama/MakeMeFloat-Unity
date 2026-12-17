@@ -292,19 +292,20 @@ namespace MakeMeFloat.EditorTools
                 headBone.position += model.transform.up * (HeadRadius - ArtHeadRadius);
             }
             var rig = root.AddComponent<BalloonVisualRig>();
-            rig.character = c;
             rig.model = model.transform;
             rig.headBone = headBone;
-            // Face: the head mesh's blendshapes (balloon puff, landing squash, expressions, blinks).
+            // Face: the head mesh's blendshapes (balloon puff, landing squash, expressions).
             var face = root.AddComponent<BalloonFace>();
             face.character = c;
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (smr.name.EndsWith("_Head")) face.head = smr;
+            // Eyes: lids, blinks, gaze (same head mesh).
+            var eyes = root.AddComponent<BalloonEyes>();
+            eyes.head = face.head;
             // Poe's lids come down further at the same weight: a lighter resting lid, or Poe reads gloomy.
-            if (face.head && face.head.name.StartsWith("Poe")) face.restLid = 0.25f;
+            if (eyes.head && eyes.head.name.StartsWith("Poe")) eyes.restLid = 0.25f;
             // Breathing: belly swell + small head rise, faster after running.
             var breath = root.AddComponent<BalloonBreathing>();
-            breath.character = c;
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (smr.name.EndsWith("_Body")) breath.body = smr;
             // Skin: tells the balloon shader how full of air the head is (paler when inflated).
@@ -417,6 +418,8 @@ namespace MakeMeFloat.EditorTools
             var container = new GameObject("Ragdoll").transform;
             container.SetParent(root.transform, false);
             var ragdoll = root.AddComponent<BalloonRagdoll>();
+            root.AddComponent<BalloonArmPose>();  // hands on a held grab point
+            root.AddComponent<BalloonKnotFlap>(); // knots flutter in the wind
 
             // The model is VISUAL ONLY. Like a physics asset with kinematic torso/head bodies: KINEMATIC rigidbodies
             // in the pose of the model's Body and Head bones (BalloonRagdoll moves them onto the capsule / sphere

@@ -8,18 +8,19 @@ namespace MakeMeFloat
     ///
     /// The hold is a real joint on the GAMEPLAY body, at shoulder height, with an arm's-length limit:
     /// the body hangs, swings and pulls through physics. The model's arms are only posed onto the point
-    /// (<see cref="BalloonRagdoll"/>), they carry nothing.
+    /// (<see cref="BalloonArmPose"/> reads <see cref="GetHandTargets"/>), they carry nothing.
     ///   - Static / kinematic point: jointed to a kinematic anchor placed on the point. A pole also locks
     ///     movement ALONG its axis, so the body can only go round it. Jump lets go and jumps.
     ///   - Point on a loose rigidbody (box): the body is jointed to that rigidbody and drags it; two
     ///     characters on two points carry it together.
     /// Both joints are built into the prefab (free until used); nothing is created at runtime.
-    /// Talks to the character only through its modules: input (grab press), jump (count, air jump),
-    /// facing (face what is held). The ragdoll reads <see cref="GetHandTargets"/> to pose the arms.
+    /// Writes into no other component: facing asks it what to face (<see cref="IFaceTargetSource"/>), jump
+    /// asks whether a mid-air jump is allowed (<see cref="IAirJumpSource"/>), and the arm length comes from
+    /// any <see cref="IArmReachSource"/> (the model).
     /// </summary>
     [DefaultExecutionOrder(-5)] // after every BalloonCharacter step (input, jump), before the visual rig and ragdoll
     [RequireComponent(typeof(BalloonCharacter))]
-    public class BalloonGrab : MonoBehaviour
+    public class BalloonGrab : MonoBehaviour, IFaceTargetSource, IAirJumpSource, IHandTargetSource
     {
         [Tooltip("Kinematic body placed on a static grab point; owns staticJoint (-> the character's body).")]
         public Rigidbody anchor;
@@ -53,13 +54,24 @@ namespace MakeMeFloat
         public Vector3 HeldPoint => Held ? Held.transform.TransformPoint(_localPoint) : Vector3.zero;
         public Vector3 ShoulderWorld => _c.body.transform.TransformPoint(shoulderLocal);
 
+        /// <summary>Face what is held (the spot as of this physics step).</summary>
+        public bool TryGetFaceTarget(out Vector3 point)
+        {
+            point = _facePoint;
+            return Held;
+        }
+
+        /// <summary>Hanging from a static point: jump lets go and jumps, even in mid-air.</summary>
+        public bool AllowsAirJump => Held && Held.IsStatic;
+
         Vector3 _localPoint;
+        Vector3 _facePoint;
         float _limit;   // shoulders to the SURFACE of what is held
         float _radius;  // its thickness (the joint is to its centre line)
         int _jumpCount;
         ConfigurableJoint _active;
         BalloonCharacter _c;
-        BalloonRagdoll _ragdoll;
+        IArmReachSource _arms;
         Collider[] _passing;
         float _passTimer;
 
@@ -78,16 +90,16 @@ namespace MakeMeFloat
         void Awake()
         {
             _c = GetComponent<BalloonCharacter>();
-            _ragdoll = GetComponent<BalloonRagdoll>();
+            _arms = GetComponent<IArmReachSource>();
         }
 
         void Start()
         {
             // The model knows where the shoulders are and how long the arms are.
-            if (_ragdoll && _ragdoll.ArmReach > 0.1f)
+            if (_arms != null && _arms.ArmReach > 0.1f)
             {
-                shoulderLocal = _ragdoll.ShoulderCentreLocal;
-                holdDistance = _ragdoll.ArmReach * 0.95f;
+                shoulderLocal = _arms.ShoulderCentreLocal;
+                holdDistance = _arms.ArmReach * 0.95f;
                 if (staticJoint) staticJoint.connectedAnchor = shoulderLocal;
                 if (objectJoint) objectJoint.anchor = shoulderLocal;
             }
@@ -121,7 +133,7 @@ namespace MakeMeFloat
             // Torn away (respawn, teleport): don't yank the body across the level.
             float far = _limit + _radius + 1.5f;
             if ((ShoulderWorld - p).sqrMagnitude > far * far) { Release(); return; }
-            if (_c.Facing) _c.Facing.FaceTarget = p;
+            _facePoint = p;
 
             if (_active == staticJoint)
             {
@@ -134,7 +146,6 @@ namespace MakeMeFloat
                 _limit = Mathf.MoveTowards(_limit, holdDistance, pullInSpeed * Time.fixedDeltaTime);
                 ApplyLimit();
             }
-            if (_c.Jump) _c.Jump.AllowAirJump = Held.IsStatic;
             if (Held.IsStatic && hangDamping > 0f && !_c.IsGrounded && _c.MoveIntent.sqrMagnitude < 0.01f)
             {
                 Vector3 pointVel = Held.body ? Held.body.GetPointVelocity(p) : Vector3.zero;
@@ -219,11 +230,6 @@ namespace MakeMeFloat
             }
             var held = Held;
             Held = null;
-            if (_c)
-            {
-                if (_c.Jump) _c.Jump.AllowAirJump = false;
-                if (_c.Facing) _c.Facing.FaceTarget = null;
-            }
             if (!held) return;
             held.Release();
             Released?.Invoke(held);

@@ -5,7 +5,8 @@ namespace MakeMeFloat
     /// <summary>
     /// Platformer gravity: scaled on the way up, heavier on the way down, v² air resistance into a
     /// terminal fall speed. No air damping (keeps jumps snappy). The float shapes its own descent,
-    /// so nothing extra is added while floating.
+    /// so nothing extra is added while floating. Other components scale it through
+    /// <see cref="IGravityModifier"/> (the jump's short hop).
     /// </summary>
     public class BalloonGravity : BalloonModule
     {
@@ -24,10 +25,12 @@ namespace MakeMeFloat
         public float EffectiveGravity => -Physics.gravity.y * gravityScale;
 
         Rigidbody[] _bodies;
+        IGravityModifier[] _modifiers;
 
         protected override void Awake()
         {
             base.Awake();
+            _modifiers = GetComponents<IGravityModifier>();
             Character.body.linearDamping = airDamping;
             Character.head.linearDamping = headAirDamping;
             _bodies = new[] { Character.body, Character.head };
@@ -44,7 +47,8 @@ namespace MakeMeFloat
             // vertical speed, and heavier gravity there would press us into the floor.
             float scale = gravityScale;
             if (!floating && !c.IsGrounded && c.body.linearVelocity.y < 0f) scale *= fallGravityMultiplier;
-            if (c.Jump) scale *= c.Jump.GravityMultiplier; // short hop when jump is released early
+            foreach (var m in _modifiers) // e.g. short hop when jump is released early
+                if (Contracts.IsOn(m)) scale *= m.GravityMultiplier;
 
             Vector3 extra = Physics.gravity * (scale - 1f);
             c.body.AddForce(extra, ForceMode.Acceleration);

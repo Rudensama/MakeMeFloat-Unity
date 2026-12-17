@@ -8,10 +8,10 @@ Unity 6000.6 · URP · Input System.
 ```
 Assets/_Game/Scripts/
   Runtime/            MakeMeFloat.asmdef (everything the game needs)
-    Character/        hub + movement modules
+    Character/        hub + movement modules, BalloonContracts (small interfaces)
     Abilities/        BalloonInflation (float partner), BalloonGrab
     Pair/             BalloonTube (rope), HoseRenderer, PairRespawn
-    Visual/           rig, ragdoll limbs, gait, face, breathing, skin, dust, ground marker
+    Visual/           rig, ragdoll limbs (+ arm pose, knot flap), gait, face, eyes, breathing, skin, dust, ground marker
     Input/            LocalBalloonInput (keyboard + gamepads)
     Camera/           CoopCameraRig
     Level/            GrabPoint, MovingPlatform, LevelSettings
@@ -41,7 +41,23 @@ A module registers a physics step, and the hub runs the steps in a fixed order e
 Order numbers live in `BalloonSteps`. Remove a module and its feature is gone; the rest keeps working.
 Each module's tuning lives on that module, not on the hub.
 
-Visual components only read state (`character.IsGrounded`, `Jump`, `Locomotion`...). They never drive movement.
+Visual components only read state. They never drive movement.
+Simple ones (rig, gait, breathing, arm pose, knot flap) read the character through `IBalloonState` only.
+
+**Components don't write into each other.** Each one asks for what it needs through a small interface
+(`BalloonContracts.cs`). Any component on the character can implement one and is picked up automatically:
+
+| Interface | Implemented by | Read by |
+|---|---|---|
+| `IFaceTargetSource` | `BalloonGrab` | `BalloonFacing` |
+| `IAirJumpSource` | `BalloonGrab` | `BalloonJump` |
+| `IGravityModifier` | `BalloonJump` | `BalloonGravity` |
+| `IHandTargetSource` | `BalloonGrab` | `BalloonArmPose` |
+| `IArmReachSource` | `BalloonArmPose` | `BalloonGrab` |
+| `IHeadOffsetSource` | `BalloonBreathing` | `BalloonVisualRig` |
+| `IBalloonState` | `BalloonCharacter` | visuals |
+
+Example: a wind zone that makes you heavier is one component implementing `IGravityModifier`.
 
 ## Hook up
 
