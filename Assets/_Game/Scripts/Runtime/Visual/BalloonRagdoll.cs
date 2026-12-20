@@ -40,7 +40,7 @@ namespace MakeMeFloat
         // Jointed to the head proxy: anchor at rest head size, and where each float shape moves the surface there.
         [NonSerialized] public bool onHead;
         [NonSerialized] public Vector3 headAnchor;
-        [NonSerialized] public Vector3 floatLiftNew, floatLiftOld;
+        [NonSerialized] public Vector3 floatLift;
 
         public bool IsArmPart => role == LimbRole.Arm || role == LimbRole.Forearm;
         public bool IsKinematicLeg => role == LimbRole.Foot && rb && !joint;
@@ -108,7 +108,7 @@ namespace MakeMeFloat
         Quaternion _bodyBoneRot, _headBoneRot;
         float _headRestScale = 1f;
         float _headFactor = 1f, _floatWeight;
-        bool _floatLiftReady, _floatOld;
+        bool _floatLiftReady;
         // Model bone under the Head bone that carries the head knot: counter-scaled so the knot keeps its size.
         Transform _knotRoot;
         Vector3 _knotRootScale;
@@ -348,17 +348,16 @@ namespace MakeMeFloat
             if (!_floatLiftReady) PrepareFloatLift();
             float f = HeadBoneFactor;
             float w = _face ? _face.FloatWeight : 0f;
-            bool old = _face && _face.floatShape == BalloonFace.FloatShape.Old;
-            if (Mathf.Abs(f - _headFactor) <= 0.0001f && Mathf.Abs(w - _floatWeight) <= 0.0005f && old == _floatOld) return;
-            _headFactor = f; _floatWeight = w; _floatOld = old;
+            if (Mathf.Abs(f - _headFactor) <= 0.0001f && Mathf.Abs(w - _floatWeight) <= 0.0005f) return;
+            _headFactor = f; _floatWeight = w;
             foreach (var l in limbs)
                 if (l.onHead && l.joint)
-                    l.joint.connectedAnchor = (l.headAnchor + w * (old ? l.floatLiftOld : l.floatLiftNew)) * f;
+                    l.joint.connectedAnchor = (l.headAnchor + w * l.floatLift) * f;
         }
 
         float HeadBoneFactor => _rig ? _rig.HeadBoneFactor : _c.head.transform.localScale.x / _headRestScale;
 
-        /// <summary>Once, at rest: where each float shape moves the head surface under each head-jointed limb.</summary>
+        /// <summary>Once, at rest: where the float shape moves the head surface under each head-jointed limb.</summary>
         void PrepareFloatLift()
         {
             _floatLiftReady = true;
@@ -368,8 +367,7 @@ namespace MakeMeFloat
             {
                 if (!l.onHead || !l.joint) continue;
                 Vector3 at = headBone.transform.TransformPoint(l.headAnchor);
-                l.floatLiftNew = headBone.transform.InverseTransformVector(_face.FloatShapeOffsetNear(at, BalloonFace.FloatShape.New));
-                l.floatLiftOld = headBone.transform.InverseTransformVector(_face.FloatShapeOffsetNear(at, BalloonFace.FloatShape.Old));
+                l.floatLift = headBone.transform.InverseTransformVector(_face.FloatShapeOffsetNear(at));
             }
         }
 

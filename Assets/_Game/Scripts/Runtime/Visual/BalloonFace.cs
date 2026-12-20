@@ -6,7 +6,7 @@ namespace MakeMeFloat
     /// Drives the head mesh's blendshapes from what the character is doing. Look only: it reads the
     /// gameplay state and never touches physics.
     ///
-    /// Shape changes: the puffed float shape ("ballon_new" or "ballon_old", see floatShape) follows how full of
+    /// Shape changes: the puffed float shape ("ballon_new") follows how full of
     /// air the head is, and the visual rig shrinks the head bone by what the shape adds; "squash" fires on
     /// landing and whenever the head is pressed down onto the body (neck compressed).
     /// Expressions (one at a time, highest first): scared on a long fall or dangling from the rope,
@@ -25,11 +25,7 @@ namespace MakeMeFloat
         [Tooltip("The head mesh (the one with the blendshapes).")]
         public SkinnedMeshRenderer head;
 
-        public enum FloatShape { New, Old }
-
         [Header("Balloon (being inflated)")]
-        [Tooltip("Which of the head's two float blendshapes to use: ballon_new (round) or ballon_old (lopsided puff).")]
-        public FloatShape floatShape = FloatShape.New;
         [Tooltip("Blendshape weight (0-1) at full inflation.")]
         [Range(0f, 1f)] public float balloonAmount = 1f;
         [Tooltip("The float shape itself makes the head bigger. Shrink the visual head bone by the same amount, so " +
@@ -65,10 +61,10 @@ namespace MakeMeFloat
 
         enum Slot { Balloon, Squash, Scared, ScaredBrow, Panic, Angry, Laugh, Smile, Glum, Count }
 
-        // Shape names per slot (Gus / Poe spellings). The Balloon slot's names come from floatShape (see FloatNames).
+        // Shape names per slot (Gus / Poe spellings).
         static readonly string[][] Names =
         {
-            null,
+            new[] { "ballon_new", "ballon", "balloon" },
             new[] { "squash" },
             new[] { "scared", "scared1" },
             new[] { "scared1_eyebrow" },
@@ -96,11 +92,6 @@ namespace MakeMeFloat
         bool _hasBored;
         float _shapeGrowth = 1f; // head size with the float shape at full weight / without it
 
-        static string[] FloatNames(FloatShape shape) =>
-            shape == FloatShape.Old ? new[] { "ballon_old", "ballon", "balloon" } : new[] { "ballon_new", "ballon", "balloon" };
-
-        string[] SlotNames(int s) => s == (int)Slot.Balloon ? FloatNames(floatShape) : Names[s];
-
         /// <summary>The expression this step (None while the squash or float shape is the whole face).</summary>
         public Expression Mood { get; private set; }
         /// <summary>False while the face is squashed, puffed or scared: those shapes are the whole face, the eyes keep still.</summary>
@@ -109,15 +100,15 @@ namespace MakeMeFloat
         /// <summary>Weight (0-1) the float shape has right now.</summary>
         public float FloatWeight => enabled && _index[(int)Slot.Balloon] >= 0 ? _target[(int)Slot.Balloon] : 0f;
 
-        /// <summary>World offset (shape at full weight) that a float shape gives the head surface nearest to
+        /// <summary>World offset (shape at full weight) that the float shape gives the head surface nearest to
         /// <paramref name="worldPoint"/>. Uses the current pose, so call it at rest. Zero if the shape is missing.</summary>
-        public Vector3 FloatShapeOffsetNear(Vector3 worldPoint, FloatShape shape)
+        public Vector3 FloatShapeOffsetNear(Vector3 worldPoint)
         {
             var mesh = head ? head.sharedMesh : null;
             var rig = GetComponent<BalloonVisualRig>();
             if (!mesh || !mesh.isReadable || !rig || !rig.headBone) return Vector3.zero;
             int s = -1;
-            foreach (var n in FloatNames(shape)) if ((s = mesh.GetBlendShapeIndex(n)) >= 0) break;
+            foreach (var n in Names[(int)Slot.Balloon]) if ((s = mesh.GetBlendShapeIndex(n)) >= 0) break;
             int hb = System.Array.IndexOf(head.bones, rig.headBone);
             if (s < 0 || hb < 0) return Vector3.zero;
 
@@ -141,7 +132,7 @@ namespace MakeMeFloat
         public float WeightOf(string shapeName)
         {
             for (int s = 0; s < Names.Length; s++)
-                foreach (var n in SlotNames(s)) if (n == shapeName) return _weight[s];
+                foreach (var n in Names[s]) if (n == shapeName) return _weight[s];
             return 0f;
         }
 
@@ -163,24 +154,6 @@ namespace MakeMeFloat
             return (sb.x / Mathf.Max(1e-4f, sa.x) + sb.y / Mathf.Max(1e-4f, sa.y) + sb.z / Mathf.Max(1e-4f, sa.z)) / 3f;
         }
 
-        FloatShape _resolvedShape;
-
-        /// <summary>Find the float blendshape for the chosen floatShape (also when it is switched while playing).</summary>
-        void ResolveFloatShape()
-        {
-            int s = (int)Slot.Balloon, old = _index[s];
-            if (old >= 0) head.SetBlendShapeWeight(old, 0f); // switching: clear the shape we stop using
-            _index[s] = -1;
-            foreach (var n in SlotNames(s))
-            {
-                int i = head.sharedMesh.GetBlendShapeIndex(n);
-                if (i >= 0) { _index[s] = i; break; }
-            }
-            _applied[s] = 0f;
-            _shapeGrowth = ShapeGrowth(head.sharedMesh, _index[s]);
-            _resolvedShape = floatShape;
-        }
-
         void Awake()
         {
             if (!character) character = GetComponent<BalloonCharacter>();
@@ -189,14 +162,14 @@ namespace MakeMeFloat
 
             var mesh = head.sharedMesh;
             for (int s = 0; s < _index.Length; s++)
-                foreach (var n in SlotNames(s))
+                foreach (var n in Names[s])
                 {
                     int i = mesh.GetBlendShapeIndex(n);
                     if (i >= 0) { _index[s] = i; break; }
                 }
 
             _hasBored = mesh.GetBlendShapeIndex("Bored") >= 0;
-            ResolveFloatShape();
+            _shapeGrowth = ShapeGrowth(mesh, _index[(int)Slot.Balloon]);
 
             var sphere = character.head.GetComponent<SphereCollider>();
             _headRadius = sphere ? sphere.radius : 0.5f;
@@ -208,7 +181,6 @@ namespace MakeMeFloat
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
-            if (floatShape != _resolvedShape) ResolveFloatShape();
             var c = character;
             var loco = c.Locomotion;
             bool floating = c.IsFloating;

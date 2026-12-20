@@ -4310,7 +4310,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonFace
   character: {fileID: 1179883997636741804}
   head: {fileID: 2780069807600559235}
-  floatShape: 0
   balloonAmount: 1
   keepHeadSize: 1
   squashMinSpeed: 2.5
