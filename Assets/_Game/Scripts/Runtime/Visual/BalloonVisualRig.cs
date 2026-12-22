@@ -44,6 +44,7 @@ namespace MakeMeFloat
         BalloonFace _face;
         IBalloonState _state;
         IHeadOffsetSource[] _headOffsets = new IHeadOffsetSource[0];
+        IBodyPoseSource _bodyPose;
         bool _ready;
 
         /// <summary>Head bone scale now relative to rest: the physics head's size change, less whatever the
@@ -99,16 +100,20 @@ namespace MakeMeFloat
 
             // Dragged behind the body: slide back, top of the head tipped back.
             float t = _trail.magnitude;
-            if (t < 1e-4f) return;
-            pos += _trail;
-            if (headTrail > 1e-4f && headTrailLean > 0f)
-                rot = Quaternion.AngleAxis(t / headTrail * headTrailLean, Vector3.Cross(Vector3.up, _trail / t)) * rot;
+            if (t >= 1e-4f)
+            {
+                pos += _trail;
+                if (headTrail > 1e-4f && headTrailLean > 0f)
+                    rot = Quaternion.AngleAxis(t / headTrail * headTrailLean, Vector3.Cross(Vector3.up, _trail / t)) * rot;
+            }
+            if (Contracts.IsOn(_bodyPose)) _bodyPose.Head.Apply(bodyPos, bodyRot, ref pos, ref rot);
         }
 
         void Awake()
         {
             _state = GetComponent<IBalloonState>();
             _headOffsets = GetComponents<IHeadOffsetSource>();
+            _bodyPose = GetComponent<IBodyPoseSource>();
             if (_state == null || !model) return;
             _face = GetComponent<BalloonFace>();
             Transform body = _state.BodyTransform, head = _state.HeadTransform;
@@ -133,7 +138,10 @@ namespace MakeMeFloat
         {
             if (!_ready) return;
             Transform body = _state.BodyTransform, head = _state.HeadTransform;
-            model.SetPositionAndRotation(body.TransformPoint(_modelPos), body.rotation * _modelRot);
+            Vector3 mp = body.TransformPoint(_modelPos);
+            Quaternion mr = body.rotation * _modelRot;
+            if (Contracts.IsOn(_bodyPose)) _bodyPose.Torso.Apply(body.position, body.rotation, ref mp, ref mr);
+            model.SetPositionAndRotation(mp, mr);
             MapHead(body.position, body.rotation, head.position, head.rotation, out Vector3 hp, out Quaternion hr);
             VisualHeadPosition = hp;
             VisualHeadRotation = hr;

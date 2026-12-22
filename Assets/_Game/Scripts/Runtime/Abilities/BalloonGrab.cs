@@ -155,11 +155,11 @@ namespace MakeMeFloat
 
         int JumpCount => _c.Jump ? _c.Jump.JumpCount : 0;
 
-        /// <summary>Where the hands go while holding (look only). False when not holding.</summary>
-        public bool GetHandTargets(out Vector3 left, out Vector3 right)
+        /// <summary>Where the hands go while holding (look only). None when not holding.</summary>
+        public Hands GetHandTargets(out Vector3 left, out Vector3 right)
         {
             left = right = default;
-            if (!Held) return false;
+            if (!Held) return Hands.None;
             // One hand either side of the held spot: along a pole, else across the body.
             Vector3 bodyRight = _c.body.transform.right;
             Vector3 spread = Held.kind == GrabKind.Pole ? Held.Axis : bodyRight;
@@ -171,7 +171,7 @@ namespace MakeMeFloat
             if (toShoulder.sqrMagnitude > 1e-6f) p += toShoulder.normalized * _radius;
             left = p - spread * handSpread;
             right = p + spread * handSpread;
-            return true;
+            return Hands.Both;
         }
 
         void TryGrab()

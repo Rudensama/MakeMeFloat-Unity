@@ -157,6 +157,7 @@ namespace MakeMeFloat.EditorTools
             // 0.45 static friction needs 88 N to start (one can't, two can), 0.3 sliding = 59 N to keep going.
             Build(GrabCrate, overwrite, BuildGrabCrate);
             Build(CoopCamera, overwrite, BuildCamera);
+            CombatPrefabBuilder.Ensure(overwrite);
 
             AssetDatabase.SaveAssets();
         }
@@ -165,7 +166,7 @@ namespace MakeMeFloat.EditorTools
 
         // ------------------------------------------------------------------ plumbing
 
-        static void Build(string path, bool overwrite, System.Func<GameObject> make)
+        internal static void Build(string path, bool overwrite, System.Func<GameObject> make)
         {
             if (!overwrite && Load(path)) return;
             var go = make();
@@ -828,6 +829,7 @@ namespace MakeMeFloat.EditorTools
             if (hasModel) AttachModel(root, c, modelPath, skin);
             AddGrab(root, c);
             AddFootDust(root, c);
+            CombatPrefabBuilder.AddCombat(root, WeaponKind.Tool | (playerIndex == 0 ? WeaponKind.Combat : WeaponKind.Magic));
             return c;
         }
 
@@ -963,7 +965,7 @@ namespace MakeMeFloat.EditorTools
             rb.maxAngularVelocity = 20f;
         }
 
-        static void Visual(PrimitiveType type, Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale, Material mat, string name)
+        internal static void Visual(PrimitiveType type, Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale, Material mat, string name)
         {
             var go = GameObject.CreatePrimitive(type);
             go.name = name;

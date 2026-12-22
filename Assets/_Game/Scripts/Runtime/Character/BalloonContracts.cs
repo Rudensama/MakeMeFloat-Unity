@@ -53,11 +53,14 @@ namespace MakeMeFloat
         float HeadLift { get; }
     }
 
-    /// <summary>Where the hands go (grab: either side of the held spot). Read by <see cref="BalloonArmPose"/>.</summary>
+    [System.Flags]
+    public enum Hands { None = 0, Left = 1, Right = 2, Both = 3 }
+
+    /// <summary>Where the hands go (grab: either side of the held spot; weapon: its grip). Read by <see cref="BalloonArmPose"/>.</summary>
     public interface IHandTargetSource
     {
-        /// <summary>World hand targets; false when the hands are free.</summary>
-        bool GetHandTargets(out Vector3 left, out Vector3 right);
+        /// <summary>World hand targets, and which hands are taken (None = both free).</summary>
+        Hands GetHandTargets(out Vector3 left, out Vector3 right);
     }
 
     /// <summary>Where the shoulders are and how long the arms are (from the model). Read by <see cref="BalloonGrab"/>.</summary>
@@ -67,6 +70,32 @@ namespace MakeMeFloat
         Vector3 ShoulderCentreLocal { get; }
         /// <summary>Shoulder-to-palm reach (m). 0 = unknown.</summary>
         float ArmReach { get; }
+    }
+
+    /// <summary>A part of the model moved off its normal place, in the body's frame.</summary>
+    public struct BodyPose
+    {
+        public Vector3 Pivot, Shift;
+        /// <summary>Carries the part round the pivot / turns the part itself.</summary>
+        public Quaternion Swing, Turn;
+
+        /// <summary>Move a world pose along, given where the body is.</summary>
+        public void Apply(Vector3 bodyPos, Quaternion bodyRot, ref Vector3 pos, ref Quaternion rot)
+        {
+            Quaternion inv = Quaternion.Inverse(bodyRot);
+            pos = bodyPos + bodyRot * (Pivot + Shift + Swing * (inv * (pos - bodyPos) - Pivot));
+            rot = bodyRot * Turn * inv * rot;
+        }
+    }
+
+    /// <summary>Moves the model's torso, head and legs on top of the movement animation (weapon actions).
+    /// Read by <see cref="BalloonVisualRig"/>, <see cref="BalloonRagdoll"/> and <see cref="BalloonWielder"/>.</summary>
+    public interface IBodyPoseSource
+    {
+        BodyPose Torso { get; }
+        BodyPose Head { get; }
+        /// <summary>Change a leg's pose (hip offset and rotation, body frame). side -1 = left.</summary>
+        void PoseLeg(int side, ref Vector3 pos, ref Quaternion rot);
     }
 
     static class Contracts

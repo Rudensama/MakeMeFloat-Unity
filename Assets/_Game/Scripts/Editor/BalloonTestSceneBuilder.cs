@@ -307,6 +307,9 @@ namespace MakeMeFloat.EditorTools
             // 14. Grab: bars and poles to hang / swing on, boxes to drag, a crate that needs both.
             BuildGrabStation(S("14 Grab"));
 
+            // 15. Combat: weapons on the floor, dummies to hit, a cannon to block.
+            BuildCombatStation(S("15 Combat"));
+
             return spawns;
         }
 
@@ -369,6 +372,46 @@ namespace MakeMeFloat.EditorTools
             var spawns = new List<Transform>(harness && harness.stations != null ? harness.stations : new Transform[0]);
             var s = NewStation(level.transform, "14 Grab", 13, spawns);
             BuildGrabStation(s);
+            if (harness) { harness.stations = spawns.ToArray(); EditorUtility.SetDirty(harness); }
+            EditorSceneManager.MarkSceneDirty(level.scene);
+            EditorSceneManager.SaveScene(level.scene);
+        }
+
+        static void BuildCombatStation(Transform s)
+        {
+            Pad(s);
+            void Lay(string prefab, float x, string label)
+            {
+                Put(prefab, s, new Vector3(x, 0.3f, -3.2f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+                Label(s, new Vector3(x, 0f, -4f), label, 0.7f);
+            }
+            Lay(CombatPrefabBuilder.Pickaxe, -6.5f, "pickaxe\nboth");
+            Lay(CombatPrefabBuilder.Hammer, -4.3f, "hammer\nboth");
+            Lay(CombatPrefabBuilder.Sword, -2f, "sword\nGus");
+            Lay(CombatPrefabBuilder.Shield, 0.3f, "shield (hold)\nGus");
+            Lay(CombatPrefabBuilder.Wand, 2.6f, "wand: fireball\nPoe");
+            Lay(CombatPrefabBuilder.Staff, 4.9f, "staff: bubble\nPoe");
+            foreach (float x in new[] { -5.5f, -3f, -0.5f })
+                Put(CombatPrefabBuilder.Dummy, s, new Vector3(x, 0f, 2.5f), Quaternion.identity, Vector3.one);
+            Put(CombatPrefabBuilder.Cannon, s, new Vector3(5f, 0f, 6f), Quaternion.identity, Vector3.one);
+            Label(s, new Vector3(5f, 0f, 4.6f), "cannon: block it", 0.7f);
+            Title(s, "COMBAT  B / O / RT = pick up, drop | N / P / Y = use");
+        }
+
+        /// <summary>Adds the combat station to the scene that is open now, or re-places it.</summary>
+        public static void AddCombatStationToOpenScene()
+        {
+            const string name = "15 Combat";
+            var level = GameObject.Find("Level");
+            if (!level) { Debug.LogWarning("[Make Me Float] No 'Level' object in the open scene."); return; }
+            var harness = Object.FindAnyObjectByType<BalloonTestHarness>();
+            var old = level.transform.Find(name);
+            var spawns = new List<Transform>();
+            if (harness && harness.stations != null)
+                foreach (var t in harness.stations) if (t && !(old && t.IsChildOf(old))) spawns.Add(t);
+            if (old) Object.DestroyImmediate(old.gameObject);
+            var s = NewStation(level.transform, name, 14, spawns);
+            BuildCombatStation(s);
             if (harness) { harness.stations = spawns.ToArray(); EditorUtility.SetDirty(harness); }
             EditorSceneManager.MarkSceneDirty(level.scene);
             EditorSceneManager.SaveScene(level.scene);

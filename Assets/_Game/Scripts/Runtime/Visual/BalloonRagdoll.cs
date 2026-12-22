@@ -100,6 +100,7 @@ namespace MakeMeFloat
         BalloonVisualRig _rig;
         BalloonGait _gait;
         BalloonFace _face;
+        IBodyPoseSource _bodyPose;
         bool _ready;
         Vector3 _lastBodyVel;
 
@@ -118,6 +119,7 @@ namespace MakeMeFloat
             _c = GetComponent<BalloonCharacter>();
             _rig = GetComponent<BalloonVisualRig>();
             _gait = GetComponent<BalloonGait>();
+            _bodyPose = GetComponent<IBodyPoseSource>();
             CaptureProxyOffsets();
             SetupLayers();
             SetupLimbs();
@@ -309,6 +311,8 @@ namespace MakeMeFloat
                 if (l.IsKinematicLeg)
                 {
                     if (_gait) _gait.PoseLeg(l.side, l.legLength, out l.posePos, out l.poseRot, out l.footScale);
+                    else { l.posePos = Vector3.zero; l.poseRot = Quaternion.identity; }
+                    if (Contracts.IsOn(_bodyPose)) _bodyPose.PoseLeg(l.side, ref l.posePos, ref l.poseRot);
                     l.rb.MovePosition(body.position + body.rotation * (l.restLocalPos + l.posePos));
                     l.rb.MoveRotation(body.rotation * l.poseRot * l.startRel);
                     continue;
@@ -339,7 +343,10 @@ namespace MakeMeFloat
             Predict(h, dt, out Vector3 hp, out Quaternion hr);
             // The head proxy follows the head as the MODEL shows it, so the knot stays on the visible head.
             if (_rig) _rig.MapHead(bp, br, hp, hr, out hp, out hr);
-            Drive(bodyBone, bp + br * _bodyBonePos, br * _bodyBoneRot);
+            Vector3 tp = bp + br * _bodyBonePos;
+            Quaternion tr = br * _bodyBoneRot;
+            if (Contracts.IsOn(_bodyPose)) _bodyPose.Torso.Apply(bp, br, ref tp, ref tr);
+            Drive(bodyBone, tp, tr);
             Drive(headBone, hp + hr * Vector3.Scale(_headBonePos, h.transform.localScale), hr * _headBoneRot);
             if (!headBone) return;
 

@@ -5,7 +5,7 @@ namespace MakeMeFloat
     /// <summary>
     /// Puts the model's hands on what the character holds: a two-bone reach over the ragdoll arms, eased in
     /// and out so the arms don't pop. Look only. Hand targets come from any <see cref="IHandTargetSource"/>
-    /// (grab). Also tells grab where the shoulders are and how long the arms are (<see cref="IArmReachSource"/>).
+    /// (grab, held weapon). Also tells grab where the shoulders are and how long the arms are (<see cref="IArmReachSource"/>).
     /// Needs <see cref="BalloonRagdoll"/> (its Arm + Forearm limbs).
     /// </summary>
     [DefaultExecutionOrder(62)] // rendered frame: after the ragdoll (60) has copied the limbs onto the bones
@@ -25,7 +25,7 @@ namespace MakeMeFloat
         IBalloonState _state;
         IHandTargetSource[] _sources = new IHandTargetSource[0];
         BalloonRagdoll _ragdoll;
-        float _blend;
+        float _blendLeft, _blendRight;
         Vector3 _left, _right;
 
         void Awake()
@@ -62,24 +62,33 @@ namespace MakeMeFloat
             if (n > 0) ShoulderCentreLocal = sum / n;
         }
 
-        bool GetTargets(out Vector3 left, out Vector3 right)
+        Hands GetTargets(out Vector3 left, out Vector3 right)
         {
             foreach (var s in _sources)
-                if (Contracts.IsOn(s) && s.GetHandTargets(out left, out right)) return true;
+            {
+                if (!Contracts.IsOn(s)) continue;
+                var hands = s.GetHandTargets(out left, out right);
+                if (hands != Hands.None) return hands;
+            }
             left = right = default;
-            return false;
+            return Hands.None;
         }
 
         void LateUpdate()
         {
             if (!_ragdoll.isActiveAndEnabled) return; // nothing copies the limbs onto the bones: leave them be
-            bool holding = GetTargets(out Vector3 left, out Vector3 right);
-            if (holding) { _left = left; _right = right; } // keep the last spot while letting go
-            _blend = Mathf.MoveTowards(_blend, holding ? 1f : 0f, Time.deltaTime / Mathf.Max(0.001f, blendTime));
-            if (_blend <= 0.001f) return;
-            float k = _blend * _blend * (3f - 2f * _blend);
-            PoseArm(_arms[0], _left, -1f, k);
-            PoseArm(_arms[1], _right, 1f, k);
+            var hands = GetTargets(out Vector3 left, out Vector3 right);
+            // A free hand keeps its last spot while it eases back.
+            if ((hands & Hands.Left) != 0) _left = left;
+            if ((hands & Hands.Right) != 0) _right = right;
+            BlendArm(_arms[0], _left, -1f, (hands & Hands.Left) != 0, ref _blendLeft);
+            BlendArm(_arms[1], _right, 1f, (hands & Hands.Right) != 0, ref _blendRight);
+        }
+
+        void BlendArm(ArmChain arm, Vector3 target, float side, bool holding, ref float blend)
+        {
+            blend = Mathf.MoveTowards(blend, holding ? 1f : 0f, Time.deltaTime / Mathf.Max(0.001f, blendTime));
+            if (blend > 0.001f) PoseArm(arm, target, side, blend * blend * (3f - 2f * blend));
         }
 
         /// <summary>Two-bone reach: shoulder stays where physics put it, elbow bends down and out, palm on the target.</summary>

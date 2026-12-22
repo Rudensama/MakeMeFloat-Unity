@@ -25,6 +25,12 @@ namespace MakeMeFloat
 
         /// <summary>Edge-triggered: grab the nearest grab point in reach, or let go of the one held.</summary>
         public bool GrabPressed;
+
+        /// <summary>Edge-triggered: use the held weapon.</summary>
+        public bool AttackPressed;
+
+        /// <summary>Held: attack button is down (a shield stays up).</summary>
+        public bool AttackHeld;
     }
 
     /// <summary>Edge-triggered buttons, kept by <see cref="BalloonCharacter"/> until a module consumes them.</summary>
@@ -35,5 +41,6 @@ namespace MakeMeFloat
         Jump = 1,
         FloatPartner = 2,
         Grab = 4,
+        Attack = 8,
     }
 }

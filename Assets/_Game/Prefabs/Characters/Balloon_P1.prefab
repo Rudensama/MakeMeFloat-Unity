@@ -3234,6 +3234,9 @@ GameObject:
   - component: {fileID: 3876826805072259555}
   - component: {fileID: 159233048796455149}
   - component: {fileID: 6997151935557650733}
+  - component: {fileID: 9100945749263086252}
+  - component: {fileID: 8828320411389316902}
+  - component: {fileID: 5967926212481545226}
   m_Layer: 0
   m_Name: Balloon_P1
   m_TagString: Untagged
@@ -3844,6 +3847,58 @@ MonoBehaviour:
   knotFlapStrength: 24
   knotFlapFrequency: 6
   knotFlapMaxSpeed: 9
+--- !u!114 &9100945749263086252
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4c97a5990544fa418c282b7ebc25439, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonWielder
+  canUse: 3
+  pickUpReach: 1.3
+  tossSpeed: 2
+  refuseTime: 0.35
+  attackBuffer: 0.2
+--- !u!114 &8828320411389316902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f7bd396e1431574d8d630fc7bcca69b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonHitReaction
+  lift: 0.45
+  bracedShare: 0.3
+  safeTime: 0.4
+--- !u!114 &5967926212481545226
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3533363382757231894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afb41956d1f489945a7ed5365440be6b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MakeMeFloat::MakeMeFloat.BalloonActionPose
+  strength: 1
+  torsoFrequency: 7
+  torsoDamping: 0.6
+  headFrequency: 4.5
+  headDamping: 0.45
+  headTurnShare: 0.5
+  hips: {x: 0, y: -0.1, z: 0}
+  legLength: 0.32
 --- !u!1 &3782208202408139095
 GameObject:
   m_ObjectHideFlags: 0

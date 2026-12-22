@@ -18,9 +18,9 @@ namespace MakeMeFloat
         static readonly Key[] StationKeys =
         {
             Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
-            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals, Key.Backquote, Key.LeftBracket,
+            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.Minus, Key.Equals, Key.Backquote, Key.LeftBracket, Key.RightBracket,
         };
-        static readonly string[] StationKeyLabels = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "`", "[" };
+        static readonly string[] StationKeyLabels = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "`", "[", "]" };
 
         int _current = -1;
         GUIStyle _style;
@@ -73,9 +73,9 @@ namespace MakeMeFloat
             }
 
             sb.AppendLine();
-            sb.AppendLine("P1 WASD / Space jump / V float partner / LShift brace / B grab");
-            sb.AppendLine("P2 Arrows / RCtrl jump / I float partner / RShift brace / O grab");
-            sb.Append("Pad Stick / A jump / X,RB float partner / LT,LB brace / RT,B grab");
+            sb.AppendLine("P1 WASD / Space jump / V float partner / LShift brace / B grab / N weapon");
+            sb.AppendLine("P2 Arrows / RCtrl jump / I float partner / RShift brace / O grab / P weapon");
+            sb.Append("Pad Stick / A jump / X,RB float partner / LT,LB brace / RT,B grab / Y weapon");
 
             var content = new GUIContent(sb.ToString());
             Vector2 size = _style.CalcSize(content);
@@ -90,6 +90,8 @@ namespace MakeMeFloat
             var ground = c.Ground;
             var sb = new System.Text.StringBuilder();
             sb.Append($"<b>{c.name}</b>  {(c.IsGrounded ? "grounded" : "air")}");
+            var wielder = c.GetComponent<BalloonWielder>();
+            if (wielder && wielder.Held) sb.Append($"  {wielder.Held.name}{(wielder.CanUseHeld ? "" : " (can't use)")}");
             if (c.Brace && c.Brace.IsBracing) sb.Append("  BRACE");
             sb.Append($"  {(inf ? inf.State.ToString() : "-")}");
             sb.Append($"  air {(inf ? inf.Inflate01 : 0f):0.00}/lent {(inf ? inf.Lent01 : 0f):0.00}");

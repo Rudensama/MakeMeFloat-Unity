@@ -58,7 +58,11 @@ namespace MakeMeFloat
             if (input.JumpPressed) _pressed |= BalloonButtons.Jump;
             if (input.InflatePartnerPressed) _pressed |= BalloonButtons.FloatPartner;
             if (input.GrabPressed) _pressed |= BalloonButtons.Grab;
+            if (input.AttackPressed) _pressed |= BalloonButtons.Attack;
         }
+
+        /// <summary>A press is waiting (doesn't clear it).</summary>
+        public bool HasPress(BalloonButtons button) => (_pressed & button) != 0;
 
         /// <summary>True once per press: clears it.</summary>
         public bool ConsumePress(BalloonButtons button)
